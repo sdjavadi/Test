@@ -1,0 +1,13 @@
+# ---- Stream state: current files vs space held by HDFS snapshots
+_fs = fs_for(STATE)
+it, cur, n = _fs.listFiles(JPath(STATE), True), 0, 0
+while it.hasNext():
+    cur += it.next().getLen(); n += 1
+cs = _fs.getContentSummary(JPath(STATE))
+try:
+    snap = cs.getSnapshotLength() / 1e9
+except Exception:
+    snap = None
+out(sec(f"Stream state {latest}", ""),
+    tbl(pd.DataFrame([{"current files GB": cur / 1e9, "files": n, "content summary GB": cs.getLength() / 1e9,
+                       "of which in snapshots GB": snap}]), dec=("current files GB", "content summary GB", "of which in snapshots GB")))
