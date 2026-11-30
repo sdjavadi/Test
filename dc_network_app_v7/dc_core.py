@@ -54,13 +54,14 @@ TABLE_CHOICES = {
     "net_cust":   ["pkg_cust_net_snapshot"],                                    # customer x window: PageRank, trophic level, community ...
     "net_cpty":   ["pkg_cpty_net_snapshot"],                                    # outside entity x window: PNC-slice position, bridge, stress
     "net_local":  ["pkg_cust_net_monthly"],                                     # customer x month: stress, exposure, turnover, tie age
+    "daily":      ["pkg_edge_daily"],                                           # payment days (txn_date, src_id, dst_id, amount): payment timelines
 }
 T_CDIM, T_PAIR, T_CUST_MET, T_CPTY_MET, T_MAP, T_ENT_DIM = (f"{DB}.{TABLE_CHOICES[k][0]}" for k in ("cdim", "pair", "cust_met", "cpty_met", "map", "ent_dim"))
 T_CPTY_MONTH, T_FI_ROUTING, T_FI_NAMES, T_TM, T_DEP, T_REG = (f"{DB}.{TABLE_CHOICES[k][0]}" for k in ("cpty_month", "fi_routing", "fi_names", "tm", "dep", "reg"))
-T_NET_CUST, T_NET_CPTY, T_NET_LOCAL = (f"{DB}.{TABLE_CHOICES[k][0]}" for k in ("net_cust", "net_cpty", "net_local"))
+T_NET_CUST, T_NET_CPTY, T_NET_LOCAL, T_DAILY = (f"{DB}.{TABLE_CHOICES[k][0]}" for k in ("net_cust", "net_cpty", "net_local", "daily"))
 _TVAR = {"cdim": "T_CDIM", "pair": "T_PAIR", "cust_met": "T_CUST_MET", "cpty_met": "T_CPTY_MET", "map": "T_MAP", "ent_dim": "T_ENT_DIM",
          "cpty_month": "T_CPTY_MONTH", "fi_routing": "T_FI_ROUTING", "fi_names": "T_FI_NAMES", "tm": "T_TM", "dep": "T_DEP",
-         "reg": "T_REG", "net_cust": "T_NET_CUST", "net_cpty": "T_NET_CPTY", "net_local": "T_NET_LOCAL"}
+         "reg": "T_REG", "net_cust": "T_NET_CUST", "net_cpty": "T_NET_CPTY", "net_local": "T_NET_LOCAL", "daily": "T_DAILY"}
 IMPALA = {"dsn": "DSN=bdpimp04-impala;", "pool": "root.CIB-AMG_Impala", "conn_options": {"SocketTimeout": 0}}
 
 PERIOD_LENGTHS = [3, 6, 12, 24]
@@ -75,7 +76,8 @@ HUB_TIER = 2              # counterparties at this hub tier or above count as hu
 MAX_DC_WITH = 12          # data centers drawn with a party by "Show it with these data centers"
 PIN_CAP = 60              # workbook parties always shown, beyond the top-N neighbours
 WB_ONLY_CAP = 25          # workbook parties with no payments drawn as hollow nodes
-CACHE_DIR = os.environ.get("DC_APP_CACHE", "cache")   # name-match results per workbook (holds client names)
+CACHE_DIR = os.environ.get("DC_APP_CACHE", "cache")   # name-match results per workbook and cached reads (hold client names)
+TIMELINE_TOP = 20         # streams drawn on a payment timeline (largest 12-month dollars first)
 
 DEFAULT_DC_IDS = {"DCM9999999", "DCC9999999"}        # the workbook's "Default DC" bucket
 REAL = "Power ID"
@@ -859,6 +861,51 @@ def load_streams(focus, last: str, n_months: int, reg_cols, reg_months) -> pd.Da
     return stream_states(pd.concat(parts, ignore_index=True) if parts else None, end)
 
 
+def stream_days_sql(part: str, custs, ents, ints, first: str, last: str, self_col: bool) -> str:
+    """Payment days of a customer's streams, one side at a time: part 'out' (the customer pays) or 'in' (it is paid).
+    Outside accounts are folded into their entity (one entity per account: its lowest ent_l2, as the metrics do)."""
+    me, other = ("src_id", "dst_id") if part == "out" else ("dst_id", "src_id")
+    acct = (f"acct AS (SELECT cpty_id, MIN(ent_l2) AS ent FROM {T_MAP} WHERE cpty_id IN "
+            f"(SELECT cpty_id FROM {T_MAP} WHERE ent_l2 IN ({_in(ents)})) GROUP BY cpty_id HAVING MIN(ent_l2) IN ({_in(ents)}))") if ents else \
+        f"acct AS (SELECT cpty_id, ent_l2 AS ent FROM {T_MAP} WHERE 1 = 0)"
+    keep = " OR ".join(([f"a.ent IS NOT NULL"] if ents else []) + ([f"e.{other} IN ({_in(ints)})"] if ints else [])) or "1 = 0"
+    no_self = " AND NOT COALESCE(e.is_self, FALSE)" if self_col else ""
+    return f"""
+WITH {acct}
+SELECT CAST(e.txn_date AS STRING) AS day, CAST(e.{me} AS STRING) AS cust, '{part}' AS dir,
+       CAST(COALESCE(a.ent, e.{other}) AS STRING) AS other, SUM(CAST(e.amount AS DOUBLE)) AS amt, SUM(CAST(e.n_txn AS DOUBLE)) AS n_txn
+FROM {T_DAILY} e LEFT JOIN acct a ON a.cpty_id = e.{other}
+WHERE e.`month` BETWEEN '{_m(first)}' AND '{_m(last)}' AND e.{me} IN ({_in(custs)}){no_self} AND ({keep})
+GROUP BY CAST(e.txn_date AS STRING), CAST(e.{me} AS STRING), CAST(COALESCE(a.ent, e.{other}) AS STRING)"""
+
+
+def stream_days(streams: pd.DataFrame, first: str, last: str, daily_cols) -> pd.DataFrame:
+    """Payment days (day, cust, dir, other, amt, n_txn) of the given streams (rows with cust, dir, side, other), read
+    from the daily edges in the months first..last. Empty when the daily table cannot be read."""
+    need = {"txn_date", "src_id", "dst_id", "amount", "n_txn", "month"}
+    out_cols = ["day", "cust", "dir", "other", "amt", "n_txn"]
+    if streams is None or streams.empty or not daily_cols or not need <= set(daily_cols):
+        return pd.DataFrame(columns=out_cols)
+    parts = []
+    for part in ("out", "in"):
+        S = streams[streams.dir == part]
+        if S.empty:
+            continue
+        custs = safe_ids(S.cust)
+        ents = safe_ids(S.loc[S.side != "int", "other"])
+        ints = safe_ids(S.loc[S.side == "int", "other"])
+        if custs and (ents or ints):
+            parts.append(run_sql(stream_days_sql(part, custs, ents, ints, first, last, "is_self" in daily_cols), f"payment days {part}"))
+    D = pd.concat(parts, ignore_index=True) if parts else pd.DataFrame(columns=out_cols)
+    for c in out_cols:
+        if c not in D:
+            D[c] = None
+    D = _num(_str(D, ["day", "cust", "dir", "other"]), ["amt", "n_txn"])
+    D["day"] = D.day.str[:10]
+    keys = streams[["cust", "dir", "other"]].drop_duplicates()
+    return D.merge(keys, on=["cust", "dir", "other"])[out_cols].sort_values("day").reset_index(drop=True)
+
+
 # =============================================================================== the graph
 @dataclass(frozen=True)
 class GraphOpts:
@@ -873,6 +920,7 @@ class GraphOpts:
     shared_only: bool = False         # only neighbours linked to 2+ selected nodes
     overlay: bool = False             # workbook relationships drawn over the payments
     wb_only: bool = False             # only neighbours listed in the workbook for the selection (with the chosen types)
+    selected_only: bool = False       # only the selected nodes and the payments between them (no neighbours)
 
 
 @dataclass
@@ -883,6 +931,7 @@ class Graph:
     notes: list               # plain sentences about what was left out
     members: dict             # node key -> {"mdm": [...], "ent": [...]} for drawn nodes
     wb_rel: pd.DataFrame = None   # workbook relationships of the selection, one row per (selected node, party, type)
+    per_focus: pd.DataFrame = None  # neighbour x selected node x flow: amt, n_txn (for the table of one selected node)
 
 
 def _first(s):
@@ -1121,10 +1170,14 @@ def build_graph(ego: Ego, streams: pd.DataFrame, focus, opts: GraphOpts, match: 
             focus_of_wb.setdefault(w, i)
 
     # ---- which neighbours are drawn
-    top = list(N.node.head(int(opts.top_n)))
-    pins = [k for k in N.node.iloc[int(opts.top_n):] if set(N.wb_ids[N.node == k].iloc[0]) & cp_ids][:PIN_CAP] if cp_ids else []
+    sel_only = bool(opts.selected_only) and len(focus) > 1
+    top = [] if sel_only else list(N.node.head(int(opts.top_n)))
+    pins = [k for k in N.node.iloc[int(opts.top_n):] if set(N.wb_ids[N.node == k].iloc[0]) & cp_ids][:PIN_CAP] if cp_ids and not sel_only else []
     shown = top + pins
-    hidden = N[~N.node.isin(shown)]
+    hidden = N.iloc[0:0] if sel_only else N[~N.node.isin(shown)]
+    if sel_only:
+        notes.append(f"Only the selected nodes and the payments between them are drawn; {len(N):,} neighbours are left out of the picture "
+                     "(they stay in the table).")
     V = N[N.node.isin(shown)].copy()
 
     fl = []
@@ -1202,6 +1255,8 @@ def build_graph(ego: Ego, streams: pd.DataFrame, focus, opts: GraphOpts, match: 
             tgt = [k for k in node_of_wb.get(cp, []) if k in drawn]
             if cp in focus_of_wb and focus_of_wb[cp] != i:
                 tgt = [f"focus|{focus_of_wb[cp]}"]
+            elif sel_only:
+                continue                        # only relationships between two selected nodes
             if not tgt and not node_of_wb.get(cp):
                 only.append(r)
                 continue
@@ -1251,7 +1306,10 @@ def build_graph(ego: Ego, streams: pd.DataFrame, focus, opts: GraphOpts, match: 
         T["wb_types"] = [", ".join(sorted({t for w in ids if w in PT.index for t in PT.types[w]})) for ids in T.wb_ids]
     else:
         T["wb_types"] = ""
-    return Graph(nodes, Ed, T, notes, members, REL)
+    if sel_only and not any(e.get("layer") == "pay" for e in edges):
+        notes.append("No payments between the selected nodes in this period.")
+    PF = EG[["f", "node", "flow", "amt", "n_txn"]].copy() if len(EG) else pd.DataFrame(columns=["f", "node", "flow", "amt", "n_txn"])
+    return Graph(nodes, Ed, T, notes, members, REL, PF)
 
 
 def _wb_edge(r: dict, src: str, dst: str, paid: bool, rank: int) -> dict:

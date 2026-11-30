@@ -26,11 +26,11 @@ ui.inject_css()
 ui.inject_pointer()
 
 # ------------------------------------------------------------------------- state (survives a visit to another page)
-# The controls of the network page only edit a draft. Nothing is read from the database until "Update the network" is
-# pressed: the pressed state is copied to st.session_state["applied"], and the picture is drawn from that copy.
+# Draft 7: every change on the network page redraws at once (no Update button). st.session_state["applied"] keeps the
+# state last drawn, so pages opened from the network can find its selected nodes.
 DEFAULTS = {"f_tabs": [], "f_level": "Parents", "f_dc": [], "f_so": [], "o_len": dc.DEFAULT_LEN, "o_top": 25, "o_dir": "Both ways",
             "o_reg": "All", "o_kinds": ["PNC customers", "Outside counterparties"], "o_min": 0, "o_family": True, "o_people": True,
-            "o_hubs": True, "o_between": False, "o_overlay": True, "o_shared": False, "o_types": [], "o_wbonly": False, "q": ""}
+            "o_hubs": True, "o_between": False, "o_overlay": False, "o_shared": False, "o_selonly": False, "o_types": [], "o_wbonly": False, "q": ""}
 APPLY_KEYS = [k for k in DEFAULTS if k != "q"] + ["extra"]
 for k, v in DEFAULTS.items():
     st.session_state[k] = st.session_state[k] if k in st.session_state else (list(v) if isinstance(v, list) else v)
@@ -378,14 +378,18 @@ def extras_row() -> None:
 
 
 def options_rows(n_focus: int, wb=None) -> None:
-    c = st.columns([1.5, 1.5, 1.15, 1.15, 1.15, 1.15])
+    c = st.columns([1.5, 1.5, 1.05, 1.05, 1.05, 1.05, 1.15])
     c[0].radio("Period (months to the latest)", dc.PERIOD_LENGTHS, key="o_len", horizontal=True)
-    c[1].slider("Neighbours shown", 5, 100, key="o_top", step=5, help="The largest by dollars; the rest are summed in one 'others' node.")
+    c[1].slider("Neighbours shown", 5, 100, key="o_top", step=5, help="The largest by dollars; the rest are summed in one 'others' node.",
+                disabled=bool(st.session_state.o_selonly) and n_focus > 1)
     c[2].toggle("Group by family", key="o_family", help="One node per corporate family (parent Power ID). Off: one node per customer.")
-    c[3].toggle("Workbook links", key="o_overlay", help="Dotted violet lines for relationships listed in the workbook, with or without payments.")
+    c[3].toggle("Workbook links", key="o_overlay", help="Dotted lines, one per relationship type, for relationships listed in the workbook, "
+                                                       "with or without payments. These come from your file; every other line is PNC payment data.")
     c[4].toggle("Neighbour links", key="o_between", help="Payments among the neighbours themselves, as thin grey lines.")
     if n_focus > 1:
         c[5].toggle("Shared only", key="o_shared", help="Only neighbours linked to two or more selected nodes.")
+        c[6].toggle("Selected only", key="o_selonly", help="Only the selected nodes and the payments between them: no neighbours. "
+                                                           "With Workbook links on, only relationships between selected nodes are drawn.")
     ss = st.session_state
     changed = [n for n, k in (("direction", "o_dir"), ("regularity", "o_reg"), ("types", "o_kinds"), ("minimum $", "o_min"),
                               ("people shown", "o_people"), ("hubs shown", "o_hubs"), ("relationship types", "o_types"),
@@ -415,11 +419,23 @@ def graph_opts(S: dict, n_focus: int) -> dc.GraphOpts:
                         direction={"Both ways": "both", "The selection pays": "out", "The selection is paid": "in"}[S["o_dir"]],
                         min_amt=float(S["o_min"] or 0), kinds=kinds, hide_people=bool(S["o_people"]), hide_hubs=bool(S["o_hubs"]),
                         regular={"All": "all", "Regular only": "regular", "Not regular only": "casual"}[S["o_reg"]],
-                        shared_only=bool(S["o_shared"]) and n_focus > 1, overlay=bool(S["o_overlay"]), wb_only=bool(S.get("o_wbonly")))
+                        shared_only=bool(S["o_shared"]) and n_focus > 1, overlay=bool(S["o_overlay"]), wb_only=bool(S.get("o_wbonly")),
+                        selected_only=bool(S.get("o_selonly")) and n_focus > 1)
 
 
-def neighbour_table(G: dc.Graph, n_focus: int) -> pd.DataFrame:
+def neighbour_table(G: dc.Graph, n_focus: int, only=None) -> pd.DataFrame:
+    """One row per neighbour. With several selected nodes the amounts are summed over all of them, unless `only` (the
+    index of one selected node) is given: then only its neighbours, with its own amounts."""
     T = G.table
+    if only is not None and G.per_focus is not None and len(T):
+        P = G.per_focus[G.per_focus.f == only]
+        amt = P.groupby(["node", "flow"]).amt.sum().unstack(fill_value=0.0)
+        T = T[T.node.isin(set(P.node))].copy()
+        T["amt_in"] = T.node.map(amt["in"]).fillna(0.0) if "in" in amt else 0.0
+        T["amt_out"] = T.node.map(amt["out"]).fillna(0.0) if "out" in amt else 0.0
+        T["n_txn"] = T.node.map(P.groupby("node").n_txn.sum())
+        T["amt"] = T.amt_in + T.amt_out
+        T = T.sort_values("amt", ascending=False)
     V = pd.DataFrame({
         "neighbour": T.label, "type": T.kind.map(ui.KIND_LABEL),
         "paid to the selection": T.amt_in, "received from the selection": T.amt_out, "payments": T.n_txn,
@@ -609,28 +625,16 @@ def render_network() -> None:
     draft = snapshot()
     n_draft = len(draft["f_dc"]) + len(draft["f_so"]) + len(draft["extra"])
     options_rows(n_draft, wb)
-    draft = snapshot()
-    A = st.session_state.applied
-    b = st.columns([1.3, 5])
-    if b[0].button("Update the network", type="primary", disabled=n_draft == 0, key="apply",
-                   help="Choose data centers, parties and options first; the payment data is read only when you press this."):
-        st.session_state.applied = draft
-        st.session_state["nav"] += 1
-        st.rerun()
-    if n_draft == 0 and A is None:
-        b[1].markdown('<div class="dc-note" style="padding-top:0.55rem">Upload the workbook and choose a data center or a second-order party, '
-                      'or find any PNC customer by name. Then press <b>Update the network</b>.</div>', unsafe_allow_html=True)
-    elif A is None:
-        b[1].markdown(f'<div class="dc-note" style="padding-top:0.55rem">{n_draft:,} selected. Press <b>Update the network</b> to draw.</div>',
-                      unsafe_allow_html=True)
-    elif draft != A:
-        b[1].markdown('<span class="dc-chip warn" style="margin-top:0.45rem">The selection or the options changed: press Update the network '
-                      'to redraw. The picture below still shows the previous choice.</span>', unsafe_allow_html=True)
-    if A is None:
+    A = snapshot()
+    st.session_state.applied = A
+    if n_draft == 0:
+        st.markdown('<div class="dc-note">Upload the workbook and choose a data center or a second-order party, or find any PNC customer '
+                    'by name. The network is drawn as soon as something is selected, and redrawn whenever an option changes.</div>',
+                    unsafe_allow_html=True)
         return
     focus = current_focus(wb, A)
     if not focus:
-        st.info("Nothing is selected in the network shown. Choose something and press Update the network.")
+        st.info("Nothing found for this selection. Choose something else.")
         return
     if len(focus) > MAX_FOCUS:
         st.warning(f"The first {MAX_FOCUS} selected nodes are shown.")
@@ -699,16 +703,36 @@ def render_network() -> None:
                   '(it saves what is on screen, at twice the resolution).</div>', unsafe_allow_html=True)
     slot = st.container()
 
-    V = neighbour_table(G, len(focus))
-    with st.expander(f"All neighbours and amounts ({len(V):,})"):
+    picked = None
+    st.markdown('<div class="dc-h">All neighbours and amounts</div>', unsafe_allow_html=True)
+    t = st.columns([1.6, 2.4, 1.5, 3])
+    show_tbl = t[0].toggle(f"Show the table ({len(T):,} neighbours)", key="o_tbl", value=False,
+                           help="Off by default: the picture does not need it, and a long table is slow to show.")
+    if show_tbl:
+        only = None
+        if len(focus) > 1:
+            pick = t[1].selectbox("Neighbours of", ["All selected nodes"] + [f.label for f in focus], key="o_tbl_of",
+                                  help="All: one row per neighbour, amounts summed over every selected node. "
+                                       "Or pick one selected node to see only its neighbours and its own amounts.")
+            only = None if pick == "All selected nodes" else [f.label for f in focus].index(pick)
+        rows_opt = t[2].selectbox("Rows", ["Top 200", "Top 1,000", "All rows"], key="o_tbl_rows")
+        V = neighbour_table(G, len(focus), only)
+        cap = {"Top 200": 200, "Top 1,000": 1000}.get(rows_opt)
+        who = ("the selected node " + focus[only].label) if only is not None else \
+              (f"the {len(focus)} selected nodes together: amounts are summed over all of them, and 'selected nodes linked' "
+               "says how many of them each neighbour deals with" if len(focus) > 1 else focus[0].label)
+        st.caption(f"Every neighbour of {who}, after the filters, largest first ({first} to {last}); 'drawn' marks the ones in the "
+                   "picture. Workbook relationships are in the workbook table below, not here.")
         money = ["paid to the selection", "received from the selection", "median payment", "DHE"]
-        picked = None
         Vf = ui.filter_box(V, "nb_q")
+        if cap and len(Vf) > cap:
+            st.caption(f"Showing the largest {cap:,} of {len(Vf):,} rows; the download has them all.")
+            Vf = Vf.head(cap)
         if ui.SELECTABLE and len(Vf):
             ev2 = ui.table(Vf, money=money, pct_cols=["PD", "network rank (pct)"], one_dec=["trophic level"], height=420, on_select="rerun",
                            selection_mode="single-row", key=f"nb_{st.session_state.nav}")
             rows = list(getattr(getattr(ev2, "selection", None), "rows", None) or [])
-            picked = T.node.loc[Vf.index[rows[0]]] if rows and rows[0] < len(Vf) else None
+            picked = G.table.node.loc[Vf.index[rows[0]]] if rows and rows[0] < len(Vf) else None    # V keeps G.table's row index
             st.caption("Tick a row to act on that neighbour.")
         else:
             ui.table(Vf, money=money, pct_cols=["PD", "network rank (pct)"], one_dec=["trophic level"], height=420)

@@ -4,9 +4,15 @@ drawing and small chart helpers. All data logic lives in dc_core.py.
 """
 from __future__ import annotations
 
+import functools
+import hashlib
 import html
 import logging
 import math
+import os
+import pickle
+import threading
+import time
 
 import numpy as np
 import pandas as pd
@@ -152,6 +158,8 @@ def table(df: pd.DataFrame, where=None, money=(), one_dec=(), pct_cols=(), skip=
             df[c] = df[c].astype(object).map(lambda v: "" if v is None or (isinstance(v, float) and v != v) else v)
     if "height" in kw:
         kw["height"] = int(min(kw["height"], 38 + 35 * max(len(df), 1) + 4))
+    if df.size > pd.get_option("styler.render.max_elements"):     # large tables: let the styler render them all
+        pd.set_option("styler.render.max_elements", int(df.size) + 1)
     sty = df.style.format(fmt, na_rep="-")
     if row_class and row_class[0] in df.columns:
         col, cmap = row_class
@@ -183,6 +191,74 @@ def fail(what: str, e: Exception) -> None:
     st.error(f"Could not load {what}. Please try again; if it keeps failing, send the time to the app owner.")
 
 
+# ---------------------------------------------------------------------------------------------- disk cache
+# Reads that can bring many rows are kept on disk (pickles under cache/reads/, same folder rules as the name-match cache:
+# it holds client data and stays out of git). Only the last DISK_MEM results per function stay in memory, so a busy app
+# does not fill the server's RAM. Files older than TTL are ignored and removed.
+DISK_DIR = os.path.join(dc.CACHE_DIR, "reads")
+DISK_MEM = 2                     # results kept in memory per function (the ones in use)
+DISK_MAX_FILES = 300             # files kept per function (oldest removed first)
+_mem_lock = threading.Lock()
+
+
+def _prune(folder: str) -> None:
+    try:
+        files = [os.path.join(folder, f) for f in os.listdir(folder) if f.endswith(".pkl")]
+        now = time.time()
+        live = []
+        for f in files:
+            if now - os.path.getmtime(f) > TTL:
+                os.remove(f)
+            else:
+                live.append(f)
+        for f in sorted(live, key=os.path.getmtime)[:-DISK_MAX_FILES]:
+            os.remove(f)
+    except OSError as e:
+        log.warning("disk cache clean-up: %s", e)
+
+
+def disk_cache(fn):
+    """Like st.cache_data, but the results live on disk. The key covers the arguments and the tables in use."""
+    folder = os.path.join(DISK_DIR, fn.__name__)
+    mem: dict = {}
+
+    @functools.wraps(fn)
+    def wrapper(*args, **kw):
+        key = hashlib.sha1(pickle.dumps((args, sorted(kw.items()), sorted(table_names().items())), protocol=4)).hexdigest()
+        with _mem_lock:
+            hit = mem.get(key)
+        if hit is not None and time.time() - hit[0] < TTL:
+            return hit[1]
+        path = os.path.join(folder, key + ".pkl")
+        val = None
+        try:
+            if os.path.exists(path) and time.time() - os.path.getmtime(path) < TTL:
+                with open(path, "rb") as fh:
+                    val = pickle.load(fh)
+        except Exception as e:  # noqa: BLE001  (a broken file is read again from the database)
+            log.warning("disk cache read %s: %s", path, e)
+            val = None
+        if val is None:
+            val = fn(*args, **kw)
+            try:
+                os.makedirs(folder, exist_ok=True)
+                tmp = f"{path}.{os.getpid()}.tmp"
+                with open(tmp, "wb") as fh:
+                    pickle.dump(val, fh, protocol=4)
+                os.replace(tmp, path)
+                _prune(folder)
+            except OSError as e:
+                log.warning("disk cache write %s: %s", path, e)
+        with _mem_lock:
+            mem[key] = (time.time(), val)
+            while len(mem) > DISK_MEM:
+                mem.pop(next(iter(mem)))
+        return val
+
+    wrapper.clear = lambda: mem.clear()
+    return wrapper
+
+
 # ---------------------------------------------------------------------------------------------- cached reads
 @st.cache_data(ttl=TTL, show_spinner=False)
 def _resolved():
@@ -209,7 +285,7 @@ def _key(focus) -> tuple:
     return tuple((f.key, f.label, f.mdm, f.ent, f.wb_ids, f.cut, f.side) for f in focus)
 
 
-@st.cache_resource(ttl=TTL, max_entries=40, show_spinner=False)
+@disk_cache
 def _ego(fkey: tuple, first: str, last: str, tm_month, net_month):
     focus = [dc.Focus(*t) for t in fkey]
     return dc.load_ego(focus, first, last, all_cols(), tm_month, net_month)
@@ -224,7 +300,7 @@ def net_month_for(last: str):
     return ms[-1] if ms else None
 
 
-@st.cache_resource(ttl=TTL, max_entries=40, show_spinner=False)
+@disk_cache
 def _streams(fkey: tuple, last: str, n: int):
     focus = [dc.Focus(*t) for t in fkey]
     c = all_cols()
@@ -239,10 +315,22 @@ def load_streams(focus, last, n):
     return _streams(_key(focus), last, n)
 
 
-@st.cache_data(ttl=TTL, max_entries=60, show_spinner=False)
+@disk_cache
 def load_between(mem_key: tuple, first: str, last: str) -> pd.DataFrame:
     members = {k: {"mdm": list(m), "ent": list(e)} for k, m, e in mem_key}
     return dc.between_edges(members, first, last)
+
+
+@disk_cache
+def _stream_days(skey: tuple, first: str, last: str) -> pd.DataFrame:
+    S = pd.DataFrame(list(skey), columns=["cust", "dir", "side", "other"])
+    return dc.stream_days(S, first, last, all_cols().get("daily"))
+
+
+def load_stream_days(S: pd.DataFrame, first: str, last: str) -> pd.DataFrame:
+    """Payment days of the streams in S (cust, dir, side, other), months first..last."""
+    key = tuple(sorted(map(tuple, S[["cust", "dir", "side", "other"]].astype(str).drop_duplicates().values.tolist())))
+    return _stream_days(key, first, last)
 
 
 @st.cache_data(ttl=TTL, show_spinner=False)
@@ -565,6 +653,47 @@ def flow_bars(df: pd.DataFrame, x: str, col_in: str, col_out: str, title: str = 
                       showlegend=True, legend={"orientation": "h", "y": 1.16, "x": 1, "xanchor": "right"},
                       xaxis={"type": "category", "showgrid": False, "tickangle": -45, "nticks": 12},
                       yaxis={"gridcolor": GRID, "zeroline": True, "zerolinecolor": MUTED, "zerolinewidth": 1, "tickformat": "$,.0f"})
+    return fig
+
+
+TL_STATE_LABEL = {"on schedule": "on schedule", "late or overdue": "late or overdue", "stopped": "stopped", "casual": "no longer regular"}
+
+
+def payment_timeline(rows: pd.DataFrame, days: pd.DataFrame, first_day: str, last_day: str, title: str = "") -> go.Figure:
+    """An event plot of payment days: one row per stream, one tick per payment day, coloured by the stream's current
+    state; the cadence and state are written at the right end of each row.
+    rows: one row per stream in display order (top first) with cust, dir, other, label, cadence, state, s12.
+    days: day, cust, dir, other, amt, n_txn."""
+    fig = go.Figure()
+    n = len(rows)
+    R = rows.reset_index(drop=True).copy()
+    R["y"] = np.arange(n)[::-1]
+    D = days.merge(R[["cust", "dir", "other", "y", "state", "label"]], on=["cust", "dir", "other"]) if len(days) else \
+        pd.DataFrame(columns=["day", "amt", "n_txn", "y", "state", "label"])
+    for stt in ["on schedule", "late or overdue", "stopped", "casual"]:
+        d = D[D.state == stt]
+        if d.empty:
+            continue
+        fig.add_trace(go.Scatter(
+            x=d.day, y=d.y, mode="markers", name=TL_STATE_LABEL[stt],
+            marker={"symbol": "line-ns", "size": 15, "line": {"width": 2, "color": STATE_COLOR[stt]}, "color": STATE_COLOR[stt]},
+            customdata=np.stack([d.label.map(esc), d.amt, d.n_txn], axis=1),
+            hovertemplate="%{customdata[0]}<br>%{x|%Y-%m-%d}: $%{customdata[1]:,.0f} in %{customdata[2]:,.0f} payment(s)<extra></extra>"))
+    end = pd.Timestamp(last_day)
+    for r in R.itertuples():
+        fig.add_annotation(x=end, y=r.y, xref="x", yref="y", xanchor="left", xshift=8, showarrow=False,
+                           text=esc(f"{r.cadence or '-'} · {TL_STATE_LABEL.get(r.state, r.state)}"), font={"size": 11, "color": MUTED})
+    fig.add_vline(x=end, line={"color": MUTED, "width": 1})
+    fig.add_annotation(x=end, y=n - 0.4, xref="x", yref="y", yanchor="bottom", xanchor="right", showarrow=False, text="data ends",
+                       font={"size": 10, "color": MUTED})
+    fig.update_layout(height=70 + 28 * max(n, 1) + 40, template="plotly_white", font={"family": FONT, "size": 12, "color": INK},
+                      margin={"l": 8, "r": 160, "t": 34 if title else 12, "b": 8},
+                      title={"text": title, "font": {"size": 13}, "x": 0, "xanchor": "left"} if title else None,
+                      showlegend=True, legend={"orientation": "h", "y": -0.08, "x": 0, "yanchor": "top"},
+                      xaxis={"type": "date", "range": [pd.Timestamp(first_day) - pd.Timedelta(days=3), end + pd.Timedelta(days=3)],
+                             "showgrid": True, "gridcolor": GRID, "tickformat": "%Y-%m"},
+                      yaxis={"tickvals": list(R.y), "ticktext": [esc(_short(t, 48)) for t in R.label], "range": [-0.7, n - 0.3],
+                             "showgrid": True, "gridcolor": "#f1f0ec", "zeroline": False, "fixedrange": True})
     return fig
 
 

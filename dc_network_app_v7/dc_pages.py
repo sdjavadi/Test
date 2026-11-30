@@ -53,12 +53,12 @@ def _trend(eid: str) -> pd.DataFrame:
     return dc.cpty_trend(eid, ui.all_cols().get("cpty_met"))
 
 
-@st.cache_data(ttl=ui.TTL, show_spinner=False)
+@ui.disk_cache
 def _clients(ents: tuple, first: str, last: str) -> pd.DataFrame:
     return dc.cpty_clients(list(ents), first, last, ui.all_cols().get("cdim"))
 
 
-@st.cache_data(ttl=ui.TTL, show_spinner=False)
+@ui.disk_cache
 def _accounts(ents: tuple, first: str, last: str) -> pd.DataFrame:
     return dc.cpty_accounts(list(ents), first, last, ui.all_cols())
 
@@ -111,6 +111,30 @@ def _stream_filters(S: pd.DataFrame, key: str, direction: pd.Series) -> pd.DataF
     tot = pd.to_numeric(F.s12, errors="coerce").sum() if len(F) else 0
     ui.chips([(f"{len(F):,} of {len(S):,} streams", ""), (f"{ui.usd(tot)} in the last 12 months", "")])
     return F
+
+
+def _timeline(S: pd.DataFrame, labels: pd.Series, first: str, last: str) -> None:
+    """Payment days of the largest streams in S (an event plot), one row each, largest 12-month dollars first."""
+    if S.empty:
+        return
+    if not ui.all_cols().get("daily"):
+        st.caption("The payment timeline needs the daily payment table, which cannot be read.")
+        return
+    top = S.assign(label=labels.reindex(S.index), s12_=pd.to_numeric(S.s12, errors="coerce")) \
+           .sort_values("s12_", ascending=False, na_position="last").head(dc.TIMELINE_TOP)
+    try:
+        with st.spinner("Reading the payment days…"):
+            D = ui.load_stream_days(top, first, last)
+    except Exception as e:  # noqa: BLE001
+        ui.fail("the payment days", e)
+        return
+    last_day = (pd.Timestamp(f"{last}-01") + pd.offsets.MonthEnd(0)).strftime("%Y-%m-%d")
+    n = len(top)
+    ui.show(ui.payment_timeline(top, D, f"{first}-01", last_day,
+                                title=f"Payment days of the {n} largest stream{'s' if n > 1 else ''} (12-month dollars), {first} to {last}"))
+    st.caption(f"One tick per payment day; colour = the stream's state now. The rows are the largest of the streams listed below "
+               f"(the filters above apply), at most {dc.TIMELINE_TOP}. Choose a longer period at the top to see more history. "
+               "'-like' cadences have the rhythm but uneven timing, so they are never marked late.")
 
 
 def _wb_tab(wb, ids: set) -> None:
@@ -280,6 +304,8 @@ def render_customer(kind: str, ident: str, sel, go_to, get_calendar, find) -> No
                                   "cadence": SF.cadence, "state": SF.state.replace({"casual": "no longer regular"}), "median payment": SF.amt_med,
                                   "last paid": SF.last_dt, "next expected": SF.next_dt, "12-month dollars": SF.s12, "latest month on record": SF.month})
                 V = V.sort_values("12-month dollars", ascending=False, na_position="last")
+                pays = (SF.dir == "out") == inm
+                _timeline(SF, pd.Series(np.where(pays, "pays → ", "paid by ← "), index=SF.index) + lab.astype(str), first, last)
                 ui.table(ui.filter_box(V, "cu_reg_q"), money=["median payment", "12-month dollars"], height=480, row_class=("state", ROW_CLASS))
         st.caption("From the stored regular-payment streams (periodicity v1.4): a known cadence with 70% of payments on time "
                    "(scheduled), or a cadence-like rhythm that is uneven ('-like': no late or overdue events, and their stops are often "
@@ -584,6 +610,9 @@ def render_cpty(ents: list, sel, go_to, get_calendar, find) -> None:
                               "last paid": S.last_dt, "next expected": S.next_dt, "12-month dollars": S.s12, "latest month on record": S.month})
             if group:
                 V.insert(1, "counterparty", S.other.map(lambda i: en.get(i) or i))
+            cl = S.cust.map(lambda i: cn.get(i) or i).astype(str)
+            ol = S.other.map(lambda i: en.get(i) or i).astype(str) if group else pd.Series(str(name), index=S.index)
+            _timeline(S, pd.Series(np.where(S.dir == "out", cl + " → " + ol, ol + " → " + cl), index=S.index), first, last)
             ui.table(ui.filter_box(V.sort_values("12-month dollars", ascending=False, na_position="last"), "cp_reg_q"),
                      money=["median payment", "12-month dollars"], height=480, row_class=("state", ROW_CLASS))
     if "In the workbook" in tabs:
