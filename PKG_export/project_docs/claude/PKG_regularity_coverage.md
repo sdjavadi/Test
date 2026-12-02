@@ -1,0 +1,11 @@
+# PKG regularity coverage — steady, scheduled, occasional
+
+## Coverage check (`pkg_regularity_coverage.ipynb`, run 2026-11-15, 6 months to 2026-10, TM organisations)
+Words used across PKG from now on: **scheduled** (periodicity found a rhythm), **steady** (≥ 8 of 12 months and ≥ 4 of 6, stable monthly level, any days), **recurring** (≥ 4 of 6 months, customer metrics `rec_*`), **occasional** (3–7 of 12), **rare** (1–2). Avoid "regular" and "casual".
+- **Dollars:** in 67% scheduled / 16% steady but not scheduled / 18% neither; out 65% / 17% / 18%. Own accounts at other banks: 42–46% steady but not scheduled.
+- **Scheduled dollars are mostly daily streams:** daily 1.14T a month of ~1.31T scheduled; 83% of scheduled-and-steady dollars come in 21+ payments a month. Streams of 10M+ a month are 1.22T of ~1.7T total and 69% scheduled.
+- **The gap is the business middle:** streams of 10K–10M a month are only 35–42% scheduled; 24–29% of their dollars are steady but not scheduled. Steady-but-unscheduled dollars arrive in 2–20 payments a month (81%): invoice batches.
+- **Customers:** 56% of TM organisations have no scheduled incoming dollars (median share 0%); counting steady too, 35% have none and the median share is 25% (out: 12% → 41%).
+- **Burst test** (3,000 largest steady, unscheduled streams; payments ≤ 3 days apart counted as one): dollars with a rhythm 3% raw → 32.5% grouped; another 56% get a weekly / biweekly / monthly-like median gap but fail the 70% on-time rule; only 11% have no rhythm.
+- **Implication for periodicity v1.2+ (one full rebuild, no storage limit now):** (1) group bursts before measuring gaps; (2) a looser on-time rule or a "rhythm-like" class for weekly-like streams; (3) a steady-relationship tier from the monthly pair table next to cadence, with its own states (on track / below usual / missed), so alerts and the signal panel cover steady relationships too. The largest streams are financial, government and PNC entities (Fannie Mae, insurers, PNC Bank, PNC Capital Markets): filter them in business views.
+- The §2 diagnostic "scheduled rows not in pair table" (171M) counted all customers and due-but-unpaid rows; fixed to the population, it does not affect the coverage tables.

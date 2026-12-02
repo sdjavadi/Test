@@ -1,0 +1,1758 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PKG tables & notebooks: dependency map and tidy-up plan</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#f5f6f8;--surface:#fff;--ink:#15202b;--muted:#5d6675;--faint:#8a93a3;--line:#e2e6ec;--navy:#123a63;--orange:#e0661b;
+  --mono:"IBM Plex Mono",ui-monospace,SFMono-Regular,Menlo,monospace}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "IBM Plex Sans",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased}
+.wrap{max-width:1640px;margin:0 auto;padding:26px 18px 56px}
+button,select,input{font:inherit;color:inherit}
+code,.mono{font-family:var(--mono);font-size:.92em}
+.eyebrow{font:500 12px/1.4 var(--mono);color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
+h1{font-size:28px;line-height:1.18;margin:8px 0;letter-spacing:-.01em}
+.lede{font-size:15.5px;color:var(--muted);max-width:980px;margin:0}
+.stats{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}
+.stat{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:8px 14px;min-width:120px}
+.stat b{display:block;font-size:22px;line-height:1.15;color:var(--c,var(--ink))}
+.stat span{font-size:12.5px;color:var(--muted)}
+.tabs{display:flex;gap:4px;margin-top:22px;border-bottom:1px solid var(--line);overflow-x:auto;scrollbar-width:none}
+.tab{flex:none;border:1px solid transparent;border-bottom:none;background:none;padding:9px 16px;border-radius:10px 10px 0 0;cursor:pointer;font-weight:600;font-size:14.5px;color:var(--muted);margin-bottom:-1px;text-align:left}
+.tab[aria-selected="true"]{background:var(--surface);border-color:var(--line);color:var(--ink)}
+.tab small{display:block;font-weight:400;font-size:11.5px;color:var(--faint)}
+.bar{position:sticky;top:0;z-index:6;background:rgba(245,246,248,.96);backdrop-filter:blur(6px);padding:10px 0;display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center;border-bottom:1px solid var(--line)}
+.fg{display:flex;gap:4px;align-items:center;flex-wrap:wrap}
+.fl{font-size:12px;color:var(--muted);margin-right:4px;font-weight:600}
+.fb{font-size:12.5px;font-weight:500;line-height:1.2;border:1px solid var(--line);background:var(--surface);padding:5px 10px;border-radius:999px;cursor:pointer;display:inline-flex;align-items:center;gap:6px}
+.fb[aria-pressed="true"]{background:var(--navy);color:#fff;border-color:var(--navy)}
+.fb .dot{width:8px;height:8px;border-radius:50%;background:var(--c)}
+.tg{display:inline-flex;align-items:center;gap:6px;font-size:13px;cursor:pointer;user-select:none}
+.tg input{accent-color:var(--navy);width:15px;height:15px;margin:0}
+.q{font-size:14px;padding:6px 10px;border:1px solid var(--line);border-radius:8px;min-width:170px;background:var(--surface)}
+select.q{min-width:0;cursor:pointer}
+.zm{display:flex;gap:4px;margin-left:auto}
+.zm button{border:1px solid var(--line);background:var(--surface);border-radius:8px;min-width:34px;height:32px;cursor:pointer;font-size:15px;font-weight:600;padding:0 10px}
+.hint{font-size:12.5px;color:var(--muted);margin:8px 0 0}
+.main{display:grid;grid-template-columns:minmax(0,1fr) 400px;gap:16px;align-items:start;margin-top:12px}
+.gwrap{position:relative;background:var(--surface);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+svg.graph{display:block;width:100%;height:720px;user-select:none;-webkit-user-select:none;touch-action:none;cursor:grab;font-family:"IBM Plex Sans",system-ui,sans-serif}
+svg.graph.dragging{cursor:grabbing}
+.legend{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;font-size:12px;color:var(--muted);padding:9px 14px;border-top:1px solid var(--line);background:#fbfbfc}
+.lg{display:inline-flex;align-items:center;gap:6px}
+.lg i{display:inline-block;width:12px;height:12px;border-radius:3px}
+/* svg */
+.band{fill:#f8f9fb}.band.alt{fill:#f2f4f7}
+.ch-t{font-size:12.5px;font-weight:700;fill:var(--ink)}
+.ch-s{font-size:11px;fill:var(--muted)}
+.e{fill:none;stroke:#a3adbc;stroke-width:1.3;transition:opacity .15s}
+.e.r{stroke-dasharray:5 4}
+.e.lg{stroke:#cfc8c1}
+.e.up{stroke:var(--navy);stroke-width:2.2;opacity:1}
+.e.down{stroke:var(--orange);stroke-width:2.2;opacity:1}
+.e.fade{opacity:.06}
+.node{cursor:pointer;transition:opacity .15s}
+.node .nbox{stroke:#d3d9e1;stroke-width:1.2}
+.node.k-tbl .nbox{fill:#fff}
+.node.k-state .nbox{fill:#fafafa;stroke-dasharray:4 3}
+.node.k-src .nbox{fill:#eef2f6;stroke:#cbd3dd}
+.node.k-nb .nbox{fill:#1e293b;stroke:#1e293b}
+.node.k-nb.old .nbox{fill:#78716c;stroke:#78716c}
+.node.k-app .nbox{fill:#fff;stroke:#94a3b8;stroke-dasharray:5 3}
+.node.legacy .nbox{fill:#f7f5f3}
+.node .nt{font-size:12px;font-weight:600;fill:var(--ink);font-family:var(--mono)}
+.node.k-nb .nt{fill:#fff}
+.node .nm{font-size:10.5px;fill:var(--muted)}
+.node.k-nb .nm{fill:#cbd5e1}
+.node .bt{font-size:10px;font-weight:700;fill:#fff;text-anchor:middle;dominant-baseline:central;font-family:var(--mono)}
+.node.fade{opacity:.16}
+.node.up .nbox{stroke:var(--navy);stroke-width:2.2;stroke-dasharray:none}
+.node.down .nbox{stroke:var(--orange);stroke-width:2.2;stroke-dasharray:none}
+.node.sel .nbox{stroke:var(--orange);stroke-width:3;stroke-dasharray:none}
+.node.k-tbl.sel .nbox,.node.k-src.sel .nbox,.node.k-state.sel .nbox,.node.k-app.sel .nbox{fill:#fff4ec}
+.node.match .nbox{stroke:#e0661b;stroke-width:2.6}
+.node:focus{outline:none}
+.node:focus-visible .nbox{stroke:var(--navy);stroke-width:3}
+.tip{position:fixed;z-index:20;pointer-events:none;background:#15202b;color:#fff;font-size:12.5px;line-height:1.4;padding:7px 10px;border-radius:8px;max-width:340px;box-shadow:0 6px 18px rgba(0,0,0,.18)}
+/* panel */
+.panel{position:sticky;top:64px;max-height:calc(100vh - 80px);overflow:auto;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:16px}
+.panel h2{font-size:17px;line-height:1.25;margin:0;word-break:break-word}
+.panel h2.mono{font-family:var(--mono);font-size:15px}
+.panel h3,.card h4{font-size:11.5px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin:16px 0 7px}
+.panel p{margin:6px 0 0;font-size:14px}
+.panel ol,.panel ul{margin:0;padding-left:18px;font-size:13.5px}
+.panel li{margin:4px 0}
+.ph{display:flex;gap:10px;align-items:flex-start}
+.pk{font-size:11.5px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.05em}
+.close{margin-left:auto;flex:none;border:1px solid var(--line);background:var(--surface);border-radius:8px;padding:3px 9px;font-size:12.5px;cursor:pointer;color:var(--muted)}
+.chips{display:flex;flex-wrap:wrap;gap:5px}
+.sc{display:inline-flex;align-items:center;font-size:11.5px;font-weight:600;padding:2px 8px;border-radius:999px;white-space:nowrap;line-height:1.4}
+.pc{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:2px 9px 2px 3px;font-size:12px;font-weight:500;cursor:pointer;text-align:left;line-height:1.3;max-width:100%;font-family:var(--mono)}
+.pc:hover{border-color:#9aa5b5}
+.pc i{font-style:normal;flex:none;display:inline-grid;place-items:center;min-width:18px;height:18px;border-radius:999px;color:#fff;font-size:9.5px;font-weight:700;padding:0 4px;font-family:"IBM Plex Sans",sans-serif}
+.pc.nb{background:#f1f5f9}
+.kv{font-size:13px;color:var(--muted);margin-top:4px!important}
+.kv b{color:var(--ink);font-weight:600}
+.note{margin-top:10px!important;background:#f7f8fa;border-radius:8px;padding:8px 10px;font-size:13.5px!important}
+.warn{margin-top:10px!important;background:#fff6e6;border-left:3px solid #e0a43a;border-radius:6px;padding:7px 10px;font-size:13px!important;color:#6b4600}
+.fl2{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.fl2 li{font-size:12.5px;border-bottom:1px solid #f0f2f5;padding-bottom:6px}
+.fl2 .fn{font-family:var(--mono);font-size:11.5px;font-weight:600;word-break:break-word}
+.fl2 .fd{color:var(--muted)}
+.vp{display:inline-block;font-size:10.5px;font-weight:700;padding:1px 7px;border-radius:999px;margin-right:5px;text-transform:uppercase;letter-spacing:.03em;vertical-align:1px}
+.chg{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:7px}
+.chg li{display:flex;gap:8px;font-size:13px;align-items:flex-start}
+.phb{flex:none;display:inline-grid;place-items:center;width:20px;height:20px;border-radius:6px;font-size:11px;font-weight:700;color:#fff}
+.linkbtn{border:0;background:none;padding:0;color:var(--navy);font-weight:600;font-size:13px;cursor:pointer;text-decoration:underline;text-underline-offset:2px}
+/* catalog */
+.cbar{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5;background:rgba(245,246,248,.97)}
+.cgrp{margin-top:18px}
+.cgrp>h2{font-size:17px;margin:0 0 2px;display:flex;align-items:center;gap:8px}
+.cgrp>h2 .sw{width:12px;height:12px;border-radius:3px;display:inline-block}
+.cgrp>p{margin:0 0 10px;color:var(--muted);font-size:13.5px}
+details.tc{background:var(--surface);border:1px solid var(--line);border-radius:12px;margin-top:8px;scroll-margin-top:150px}
+details.tc>summary{list-style:none;cursor:pointer;padding:11px 14px;display:grid;grid-template-columns:minmax(0,1.3fr) auto minmax(0,1.6fr);gap:6px 14px;align-items:center}
+details.tc>summary::-webkit-details-marker{display:none}
+details.tc[open]>summary{border-bottom:1px solid var(--line)}
+details.tc.flash{box-shadow:0 0 0 3px #f6c39f}
+.tcn{font-family:var(--mono);font-weight:600;font-size:13.5px;word-break:break-all}
+.tcn::before{content:"▸";display:inline-block;width:14px;color:var(--faint);transition:transform .15s}
+details[open] .tcn::before{transform:rotate(90deg)}
+.tcd{font-size:12.5px;color:var(--muted)}
+.tcb{padding:4px 16px 14px}
+.tcb p{margin:8px 0 0;font-size:14px}
+.ft{width:100%;border-collapse:collapse;margin-top:10px;font-size:13px}
+.ft th{text-align:left;font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);padding:6px 8px;border-bottom:1px solid var(--line);background:#f8f9fb}
+.ft td{padding:7px 8px;border-bottom:1px solid #eef0f3;vertical-align:top}
+.ft td.fn{font-family:var(--mono);font-size:12px;font-weight:600;word-break:break-word;width:26%}
+.ft td.fv{width:110px}
+.ft .fnote{display:block;color:#6b4600;font-size:12px;margin-top:3px}
+.ft tr.hl td{background:#fffaf2}
+/* plan */
+.pbox{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:16px 18px;margin-top:14px}
+.pbox h2{font-size:18px;margin:0 0 6px}
+.pbox>p{margin:4px 0;color:var(--muted);font-size:14px}
+.ba{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-top:10px}
+.ba div{border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.ba b{font-size:24px;display:block;line-height:1.1}
+.ba span{font-size:12.5px;color:var(--muted)}
+.tl{width:100%;border-collapse:collapse;font-size:13.5px;margin-top:8px}
+.tl th{text-align:left;font-size:11.5px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);padding:7px 9px;border-bottom:1px solid var(--line)}
+.tl td{padding:8px 9px;border-bottom:1px solid #eef0f3;vertical-align:top}
+.tl .mono{font-size:12px}
+.gone{text-decoration:line-through;color:var(--faint)}
+.recs{display:grid;grid-template-columns:repeat(auto-fill,minmax(440px,1fr));gap:12px;margin-top:12px}
+.rec{border:1px solid var(--line);border-radius:12px;padding:12px 14px;background:#fff;scroll-margin-top:70px}
+.rec.flash{box-shadow:0 0 0 3px #f6c39f}
+.rec h3{margin:0;font-size:15px;display:flex;gap:8px;align-items:flex-start}
+.rec h3 .rid{flex:none;font:600 11.5px var(--mono);background:#eef2f6;color:#334155;border-radius:6px;padding:2px 6px;margin-top:1px}
+.rec p{margin:6px 0 0;font-size:13.5px}
+.rec .why{color:var(--muted)}
+.rec .cav{background:#fff6e6;border-radius:6px;padding:6px 9px;color:#6b4600;font-size:12.5px}
+.rec .rl{margin-top:8px;display:flex;flex-direction:column;gap:5px}
+.code{position:relative;background:#0f172a;color:#e2e8f0;border-radius:8px;padding:10px 12px;font:12px/1.5 var(--mono);white-space:pre-wrap;word-break:break-word;margin-top:8px}
+.copy{position:absolute;top:6px;right:6px;border:1px solid #334155;background:#1e293b;color:#e2e8f0;border-radius:6px;font-size:11.5px;padding:2px 8px;cursor:pointer}
+.dl{margin:0;padding-left:20px}
+.dl li{margin:8px 0;font-size:14px}
+.dl li span{display:block;color:var(--muted);font-size:13px}
+.nbt{width:100%;border-collapse:separate;border-spacing:0;background:var(--surface);border:1px solid var(--line);border-radius:12px;overflow:hidden;font-size:13px;margin-top:12px}
+.nbt th{text-align:left;font-size:11.5px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);padding:9px 10px;border-bottom:1px solid var(--line);background:#f7f8fa;position:sticky;top:0}
+.nbt td{padding:9px 10px;border-bottom:1px solid #eef0f3;vertical-align:top}
+.nbt td.nm{width:23%}
+.nbt .nbn{font-family:var(--mono);font-weight:600;font-size:12.5px;word-break:break-word}
+.nbt ul{margin:0;padding-left:16px}
+.nbt li{margin:3px 0}
+.nbt tr.grp td{background:#f3f5f8;font-weight:700;font-size:13px}
+.empty{color:var(--faint)}
+footer{margin-top:36px;padding-top:14px;border-top:1px solid var(--line);color:var(--muted);font-size:13px}
+footer p{margin:4px 0}
+@media (max-width:1100px){.main{grid-template-columns:1fr}.panel{position:static;max-height:none}svg.graph{height:62vh}}
+@media (max-width:760px){
+  h1{font-size:22px}.wrap{padding:18px 12px 40px}.lede{font-size:14.5px}
+  .stats{display:grid;grid-template-columns:1fr 1fr;gap:8px}.stat{min-width:0;padding:7px 10px}.stat b{font-size:19px}.stat span{font-size:11.5px}
+  .cbar{position:static}details.tc{scroll-margin-top:12px}.bar{position:static}
+  .ba{grid-template-columns:1fr 1fr}
+  .tl thead{display:none}.tl tr{display:block;border-bottom:1px solid var(--line);padding:8px 0}.tl td{display:block;border:0;padding:2px 2px}
+  .tl td[data-l]::before{content:attr(data-l);display:block;font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;margin-top:4px}
+  .tl .mono{word-break:break-all}
+  .zm{margin-left:0}.q{flex:1;min-width:0}
+  details.tc>summary{grid-template-columns:1fr}
+  .recs{grid-template-columns:1fr}
+  .ft thead{display:none}.ft tr{display:block;border-bottom:1px solid #eef0f3;padding:6px 0}.ft td{display:block;border:0;padding:2px 4px;width:auto!important}
+  .nbt thead{display:none}.nbt tr{display:block;border-bottom:1px solid var(--line);padding:6px 0}.nbt td{display:block;border:0;width:auto!important}
+  .nbt td[data-l]::before{content:attr(data-l);display:block;font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <div class="eyebrow">Payment Knowledge Graph (PKG) · DSI · cdi_tm as of 10 November 2026</div>
+  <h1>PKG tables & notebooks: dependency map and tidy-up plan</h1>
+  <p class="lede">Every source we read, every table our notebooks wrote up to today, and who reads each one. Tables are grouped by what one row means; each field has a definition, the reason we keep it, and a verdict. The plan tab proposes fewer tables and fewer columns, and the last tab lists the notebook changes that would get us there.</p>
+  <div class="stats" id="stats"></div>
+</header>
+<nav class="tabs" role="tablist">
+  <button class="tab" role="tab" data-tab="graph" aria-selected="true">Dependency graph<small>Sources → notebooks → tables → readers</small></button>
+  <button class="tab" role="tab" data-tab="cat" aria-selected="false">Table catalog<small>Fields, definitions, verdicts</small></button>
+  <button class="tab" role="tab" data-tab="plan" aria-selected="false">Tidy-up plan<small>Merges, drops, views</small></button>
+  <button class="tab" role="tab" data-tab="nb" aria-selected="false">Notebook changes<small>What to edit, in which phase</small></button>
+</nav>
+
+<section id="pane-graph">
+  <div class="bar">
+    <div class="fg" id="g-focus"><span class="fl">Focus</span></div>
+    <label class="tg"><input type="checkbox" id="g-leg" checked> Superseded</label>
+    <label class="tg"><input type="checkbox" id="g-wk"> Working state</label>
+    <label class="tg"><input type="checkbox" id="g-app" checked> Use cases & apps</label>
+    <label class="tg"><input type="checkbox" id="g-iso"> Only the selected chain</label>
+    <select class="q" id="g-color" aria-label="Colour tables by"><option value="cat">Colour: category</option><option value="verdict">Colour: verdict</option></select>
+    <input type="search" class="q" id="g-q" placeholder="Find a table or notebook…" aria-label="Find">
+    <div class="zm"><button type="button" data-z="out" aria-label="Zoom out">−</button><button type="button" data-z="in" aria-label="Zoom in">+</button><button type="button" data-z="fit">Fit</button></div>
+  </div>
+  <p class="hint">Click a box to trace it: <b style="color:var(--navy)">navy</b> = what it is built from, <b style="color:var(--orange)">orange</b> = what reads it downstream. Drag to pan; pinch, Ctrl/⌘ + scroll or +/− to zoom; Esc clears.</p>
+  <div class="main">
+    <div class="gwrap"><svg class="graph" id="svg" role="img" aria-label="Table and notebook dependency graph"></svg><div class="legend" id="legend"></div></div>
+    <aside class="panel" id="panel" aria-live="polite"></aside>
+  </div>
+</section>
+
+<section id="pane-cat" hidden>
+  <div class="cbar">
+    <div class="fg" id="c-cat"><span class="fl">Category</span></div>
+    <div class="fg" id="c-ver"><span class="fl">Verdict</span></div>
+    <label class="tg"><input type="checkbox" id="c-chg"> Only fields to change</label>
+    <input type="search" class="q" id="c-q" placeholder="Filter tables or fields…" aria-label="Filter">
+    <button type="button" class="fb" id="c-open">Expand all</button>
+  </div>
+  <div id="catalog"></div>
+</section>
+
+<section id="pane-plan" hidden><div id="plan"></div></section>
+<section id="pane-nb" hidden><div id="nbchg"></div></section>
+
+<footer>
+  <p><b>Sources for this page:</b> project memory (edge, reference, counterparty, customer metrics, periodicity, TM, deposit, storage and open-problem notes), the handoff docs in the project, and the chats that built each notebook. Where a column list comes from notes rather than the table itself, the table says so; check with DESCRIBE before editing a notebook.</p>
+  <p><b>Field verdicts:</b> keep · drop · view (served from a dimension through a view, not stored per row) · derive (one formula on stored columns; optional) · review (decide after a check). Sizes "counted" are against the cdi_tm quota on 2026-11-10 at 3 copies; 2 copies is two thirds of that.</p>
+  <p>Nothing here has been changed on the cluster. For internal use · PNC Treasury Management · DSI</p>
+</footer>
+</div>
+<div class="tip" id="tip" hidden></div>
+<script>
+/* =====================================================================
+   PKG table map — data (as of 2026-11-10)
+   Field verdicts: k keep · d drop · v view (served from a dimension / view, not stored per row)
+                   x derive (one formula on stored columns; drop only for the leanest table) · r review
+   ===================================================================== */
+const DB = "bdahd01p_dlcdi1_cdi_tm";
+
+const CATS = {
+  src: {l: "Sources (read-only)",              s: "Owned by other teams",                    c: "#475569"},
+  tx:  {l: "Transactional · edges",            s: "Payments aggregated per edge",            c: "#123a63"},
+  cps: {l: "Counterparty · static",            s: "One row per id or entity",                c: "#0f766e"},
+  fi:  {l: "Bank (FI) reference",              s: "Canonical bank names",                    c: "#0e7490"},
+  cpd: {l: "Counterparty · dynamic",           s: "Per counterparty per month",              c: "#2453c7"},
+  cs:  {l: "Customer · static",                s: "One row per customer",                    c: "#7c3aed"},
+  cdp: {l: "Customer · dynamic · payments",    s: "mdm_id × month, from the edges",          c: "#6d28d9"},
+  cdb: {l: "Customer · dynamic · bank data",   s: "power id × month, from CDM / COD",        c: "#b45309"},
+  uc:  {l: "Use-case outputs",                 s: "Written by model / app notebooks",        c: "#b0245f"},
+  sup: {l: "Support · dictionaries & logs",    s: "Describe or gate other tables",           c: "#64748b"},
+  wk:  {l: "Working state & scratch",          s: "Folders, not Hive tables",                c: "#9ca3af"},
+  leg: {l: "Superseded / legacy",              s: "Kept only while something reads them",    c: "#a8a29e"}
+};
+const CAT_ORDER = ["src", "tx", "cps", "fi", "cpd", "cs", "cdp", "cdb", "uc", "sup", "wk", "leg"];
+
+const TV = {   // table verdicts
+  keep:   {l: "Keep",                  c: "#14653a", bg: "#e5f5eb"},
+  slim:   {l: "Keep · slim columns",   c: "#1d4ed8", bg: "#e6eefc"},
+  merge:  {l: "Merge",                 c: "#6d28d9", bg: "#efe9fb"},
+  derive: {l: "Replace with a view",   c: "#0e7490", bg: "#e2f3f7"},
+  retire: {l: "Drop after readers move", c: "#b45309", bg: "#fdf1e3"},
+  drop:   {l: "Drop now",              c: "#b91c1c", bg: "#fde8e8"},
+  decide: {l: "Your call",             c: "#8a5a00", bg: "#fdf3dc"},
+  src:    {l: "Source",                c: "#475569", bg: "#eef2f6"}
+};
+const FV = {   // field verdicts
+  k: {l: "keep",   c: "#14653a", bg: "#e5f5eb"},
+  d: {l: "drop",   c: "#b91c1c", bg: "#fde8e8"},
+  v: {l: "view",   c: "#0e7490", bg: "#e2f3f7"},
+  x: {l: "derive", c: "#1d4ed8", bg: "#e6eefc"},
+  r: {l: "review", c: "#8a5a00", bg: "#fdf3dc"}
+};
+const ST = {
+  source:  {l: "Source",                       c: "#475569", bg: "#eef2f6"},
+  built:   {l: "Built",                        c: "#14653a", bg: "#e5f5eb"},
+  pending: {l: "Notebook ready · not run",     c: "#0d5d74", bg: "#e2f3f7"},
+  off:     {l: "Off by default",               c: "#6b7280", bg: "#f1f2f4"},
+  legacy:  {l: "Superseded",                   c: "#78716c", bg: "#f2f1ef"},
+  state:   {l: "Working folder",               c: "#6b7280", bg: "#f1f2f4"},
+  proto:   {l: "Prototype",                    c: "#8a5a00", bg: "#fdf3dc"},
+  retired: {l: "Retired",                      c: "#78716c", bg: "#f2f1ef"}
+};
+
+/* ---------------------------------------------------------------------
+   SOURCES
+   --------------------------------------------------------------------- */
+const SOURCES = [
+  {id: "s_pay", name: "neo4j_payments", db: "dsihd01p_dsi", grain: "one row per trans_id", range: "partitions from 2023-07",
+   desc: "Payment staging table feeding Neo4j: ~250M non-card rows a month, 24 category codes. Partitioned by category + trans_dt. Read with PySpark only.",
+   use: "Every PKG table starts here (through pkg_edges_refresh); the ego-network app reads it directly."},
+  {id: "s_cust", name: "neo4j_customer", db: "dsihd01p_dsi", grain: "mdm_id × load_dt",
+   desc: "Customer attributes: power ids, master power id, name, party type, NAICS (TM customers only).",
+   use: "pkg_cust_dim (latest load_dt per mdm_id)."},
+  {id: "s_vec", name: "vector_customer", db: "dsihd01p_dsi", grain: "customer × load_date",
+   desc: "Registered TPPP clients: customer_type = 'Third-Party Payment/Payroll Processor', latest load_date (~100 power ids).",
+   use: "TPPP notebooks and app (labels / examples)."},
+  {id: "s_lap", name: "lap_dsi_universe_optimized", db: "dsihd01p_dsi", grain: "account × leg × business day",
+   desc: "Deposit data prepared by Naren Bhandari. Used by attrition (labels) and the fraud pass-through check.",
+   use: "Being replaced by codhd01p_tm.deposit_master (decided 2026-11-10)."},
+  {id: "s_dep", name: "deposit_master", db: "codhd01p_tm", grain: "account × business day",
+   desc: "COD daily deposit balances (HOGAN = DDAs, TDA = CDs, AGILETICS_SWEEP = sweeps), daily back to mid-2016.",
+   use: "pkg_dep_cust_month / pkg_dep_cust_daily."},
+  {id: "s_ofsb", name: "cdm_tm_ofs_bal_analysis_fact_v", db: "clhhd01p_clh", grain: "TM account × month (time_key)",
+   desc: "Monthly TM account analysis. Snapshot month M holds the analysis of M−1; sum leaf accounts only (parents repeat their children).",
+   use: "pkg_tm_cust_month (accounts, fees, earnings credit, FTP)."},
+  {id: "s_ofsr", name: "cdm_tm_ofs_revenue_fact_v", db: "clhhd01p_clh", grain: "account × service × month",
+   desc: "TM revenue rows (~23M a month), no account number: linked through acct_dim_key in the balance table.",
+   use: "pkg_tm_cust_prod_month (pxv, volumes per TM product)."},
+  {id: "s_cf", name: "cdm_customer_fact_v", db: "clhhd01p_clh", grain: "customer × as_of_dt × load",
+   desc: "Credit and revenue facts. Use the latest FULL load of the month's last as_of_dt (the earlier rule double-counted DHE).",
+   use: "Credit block of pkg_tm_cust_month."},
+  {id: "s_cdim", name: "cdm_customer_dim_v", db: "clhhd01p_clh", grain: "cust_dim_key (all versions)",
+   desc: "CDM customer dimension. Read with all versions to translate old keys (active-only reads lose them).",
+   use: "Revenue-link fallback in the TM notebook; scope (every current power id) in the deposit notebook."},
+  {id: "s_dec", name: "CDM decoder dims", db: "clhhd01p_clh", grain: "lookups",
+   desc: "cdm_probability_default_dim_v (PD grade → pd_pct), cdm_iris_dim_v, cdm_cust_credit_expsr_type_dim_v.",
+   use: "Decoding in pkg_tm_cust_month."}
+];
+// catalog-only (not in the graph): profiled or decided, nothing built from them yet
+const SOURCES_OTHER = [
+  {name: "neo4j_address", db: "dsihd01p_dsi", note: "Not used yet. Input for customer-side location (left for later)."},
+  {name: "cdm_tm_cor_trans_agg_v", db: "clhhd01p_clh", note: "Profiled 2026-11-10: account × month channel counts and dollars (branch deposits, cash logistics, ACH, wires, RTP, lockbox, RDC) 2014-01 → 2026-10. Agreed: fold the cash and channel columns into pkg_tm_cust_month v4 (no separate cash table)."},
+  {name: "cust_pwr_id_curnt_dim_keys", db: "clhhd01p_clh", note: "Chosen as the current-RM source for pkg_cust_coverage (one row per power id: RM / banker / TMO + segment). Decided, not built."},
+  {name: "cdm_employee_dim_v · cdm_gl_cc_prim_org_hierarchy_dim_v", db: "clhhd01p_clh", note: "Being profiled for RM names and GLCC segment (active_flg meaning to settle)."}
+];
+
+/* ---------------------------------------------------------------------
+   NOTEBOOKS AND APPS
+   reads / writes are table ids; status from ST
+   --------------------------------------------------------------------- */
+const NOTEBOOKS = [
+  {id: "n_edge", tag: "1", name: "pkg_edges_refresh.ipynb", path: "repos/pkg/code/", role: "pipeline", status: "built",
+   what: "Edge tables from the payment table: 5C/6C dedup, daily and monthly edges, counterparty names per month. Full build and monthly refresh in one notebook (stage → reconcile → publish, run log).",
+   reads: ["s_pay"], writes: ["t_ed", "t_em", "t_dd", "t_cpm", "t_rl", "t_sp"]},
+  {id: "n_ref", tag: "2", name: "pkg_reference_data.ipynb", path: "repos/pkg/code/", role: "pipeline", status: "built",
+   what: "Rebuilds every reference table from all months each run: counterparty dim, entity map v2, canonical bank tables, customer dim. Any change here makes notebooks 3–5 rebuild from 2024-01.",
+   reads: ["t_cpm", "t_dd", "t_em", "s_cust"], writes: ["t_cdim", "t_map", "t_fir", "t_fin", "t_cud"]},
+  {id: "n_cpm", tag: "3", name: "pkg_cpty_metrics.ipynb", path: "repos/pkg/code/", role: "pipeline", status: "built",
+   what: "Counterparty entity metrics per month (full set when ≥ 10k both ways over 12 months, slim row otherwise). Resumable; reconciled to the edges.",
+   reads: ["t_em", "t_ed", "t_cpm", "t_map", "t_fir", "t_fin", "t_cud", "t_rl"], writes: ["t_ced", "t_cmm", "t_cmd", "w_cpst"]},
+  {id: "n_cum", tag: "4", name: "pkg_customer_metrics_v4.ipynb (v4.1)", path: "repos/pkg/code/", role: "pipeline", status: "built",
+   what: "Customer metrics per month: pairs, ~170 metric columns, customer × bank. Sequential from 2024-01 (churn state). v4.1 no longer computes periodicity.",
+   reads: ["t_em", "t_ed", "t_map", "t_cdim", "t_cpm", "t_fir", "t_fin", "t_cud", "t_cmm", "t_rl"], writes: ["t_pr4", "t_mt4", "t_fi4", "t_dc4", "w_churn"]},
+  {id: "n_per", tag: "5", name: "pkg_cust_periodicity.ipynb (v1.1)", path: "repos/pkg/code/", role: "pipeline", status: "built",
+   what: "Regular payment streams, expected vs received, next-month and 3-month forecasts. Built for all 34 months (v1.2 notebook ready, not run).",
+   reads: ["t_ed", "t_map", "t_pr4", "t_cud"], writes: ["t_rs", "t_rmo", "t_rto", "t_rca", "t_rdi", "w_regst"]},
+  {id: "n_tm", tag: "6", name: "pkg_tm_cust_month.ipynb (tm_cust_month_v3)", path: "repos/pkg/product/", role: "pipeline", status: "built",
+   what: "TM account analysis + customer-fact credit block per power id per month, and TM products per power id. 2023-01 → 2026-09.",
+   reads: ["s_ofsb", "s_ofsr", "s_cf", "s_dec", "s_cdim", "t_cud"], writes: ["t_tm", "t_tmp", "w_tmst"]},
+  {id: "n_dep", tag: "7", name: "pkg_dep_cust.ipynb", path: "", role: "pipeline", status: "pending",
+   what: "Deposit balances per power id per month (and per business day for organisations) from COD deposit_master. Scope widened to every current CDM power id with deposits, in_pkg flag. Tested on fake data only.",
+   reads: ["s_dep", "s_cdim", "t_cud"], writes: ["t_dm", "t_dd2"]},
+
+  {id: "n_n1", tag: "A1", name: "pkg_attrition_v13_n1_readiness.ipynb", path: "", role: "usecase", status: "built",
+   what: "Attrition readiness checks; writes the monthly deposit panel and draft exit labels from lap_dsi.",
+   reads: ["s_lap", "l_mt2", "t_cud"], writes: ["t_aam", "t_acm", "t_acd"]},
+  {id: "n_m4", tag: "A4", name: "pkg_attrition_v13_m4_model.ipynb", path: "", role: "usecase", status: "built",
+   what: "Attrition model 4 (kept). MET_TABLE / DICT_TABLE = _v3; output files in ../metrics/attrition/v13/m4_v3; no table written. Auto-discovers numeric metric columns.",
+   reads: ["l_mt3", "l_dc3", "t_acm", "t_acd", "t_cud"], writes: [], feeds: ["a_ins"]},
+  {id: "n_acf", tag: "A5", name: "pkg_attr_cpty_features.ipynb", path: "", role: "usecase", status: "retired",
+   what: "Counterparty feature table for attrition model 5 (own-name accounts, migrated partners, partner-adjusted change). m5 was dropped on 2026-10-23.",
+   reads: ["l_pr3", "l_mt3", "t_cmm", "t_cud", "t_acm", "t_acd"], writes: ["t_acf"]},
+  {id: "n_m5", tag: "A5m", name: "pkg_attrition_v13_m5_model.ipynb", path: "", role: "usecase", status: "retired",
+   what: "Model 5 (network features, 2026 forward check, destination bank). No clear lift; m4 kept. Writes only a cache folder.",
+   reads: ["l_mt3", "l_dc3", "t_cmm", "l_pr3", "l_fi3", "t_acf", "t_acm", "t_acd"], writes: ["w_m5"]},
+  {id: "n_fr", tag: "F", name: "pkg_fraud_signals_v2.ipynb", path: "", role: "usecase", status: "built",
+   what: "Suspicious-activity patterns (pass-through, funnel, split payments, spike, round-trip) for TM organisations; small tables the app reads.",
+   reads: ["l_mt2", "l_pr2", "t_ed", "t_cud", "t_cdim", "s_lap"], writes: ["t_fs", "t_fh", "t_fe"]},
+  {id: "n_tp", tag: "T", name: "tppp_prospects_v8.ipynb (series v3–v8)", path: "", role: "usecase", status: "built",
+   what: "TPPP look-alikes (PNC clients) and prospects (counterparties), scores and warm introductions; review workbook.",
+   reads: ["t_cud", "l_mt3", "l_dc3", "l_pr3", "t_cmm", "t_cmd", "t_ced", "t_ed", "t_map", "s_vec"], writes: ["t_tps"]},
+  {id: "n_tpe", tag: "Te", name: "pkg_tppp_cpty_evidence.ipynb", path: "", role: "usecase", status: "built",
+   what: "Daily-timing and client-switching evidence per counterparty entity per month, read by the TPPP app.",
+   reads: ["t_ed", "l_pr3", "t_map", "t_cmm", "s_vec"], writes: ["t_tpe"]},
+
+  {id: "n_cu3", tag: "v3", name: "pkg_customer_metrics_v3.ipynb", path: "repos/pkg/code/", role: "legacy", status: "legacy",
+   what: "Customer metrics v3 (2024-01 → 2026-08). Replaced by v4.1 on the refreshed pipeline; its tables are still read by attrition, TPPP and the prospect apps.",
+   reads: ["t_em", "t_ed", "t_map", "t_cdim", "t_cpm", "t_fir", "t_fin", "t_cud", "t_cmm"], writes: ["l_mt3", "l_pr3", "l_fi3", "l_dc3"]},
+  {id: "n_cu2", tag: "v2", name: "pkg_customer_metrics_v2.ipynb", path: "repos/pkg/code/", role: "legacy", status: "legacy",
+   what: "Customer metrics v2 (entity map v1, ent_l1). Still read by the client insight app and the fraud notebook.",
+   reads: ["t_em", "t_ed", "t_cdim", "l_map1", "t_cud"], writes: ["l_mt2", "l_pr2", "l_dc2", "w_churn23"]},
+  {id: "n_bf", tag: "v0", name: "pkg_edges_2024_backfill.ipynb", path: "repos/pkg/code/", role: "legacy", status: "legacy",
+   what: "Original edge backfill (replaced by pkg_edges_refresh). Its §5 wrote entity map v1, which nothing updates any more.",
+   reads: ["s_pay"], writes: ["l_map1"]}
+];
+const APPS = [
+  {id: "a_ins", name: "PKG client insight app", kind: "Streamlit · Impala", status: "proto",
+   what: "Attrition signal cards and customer page + suspicious-activity module. Scores with the m4 bundle.",
+   reads: ["l_mt2", "t_cud", "t_fs", "t_fh", "t_fe"], note: "Whether it also reads pkg_cust_pair_month (v2) for its network view is not confirmed: grep before dropping v2."},
+  {id: "a_pf", name: "Prospect Finder app", kind: "Streamlit · Impala", status: "proto",
+   what: "Counterparty prospect list and counterparty page (prospect_core.py).",
+   reads: ["t_cmm", "t_ced", "l_pr3", "t_cud", "t_map", "t_cpm", "t_em", "t_fir", "t_fin"]},
+  {id: "a_tp", name: "TPPP Prospect Finder app", kind: "Streamlit · Impala", status: "proto",
+   what: "Processor-like counterparties, scored in the app (tppp_core.py + shared prospect_core.py).",
+   reads: ["t_cmm", "t_ced", "l_pr3", "t_cud", "t_map", "t_cpm", "t_em", "t_fir", "t_fin", "t_tpe", "s_vec"]},
+  {id: "a_ego", name: "Ego-network app", kind: "Streamlit · Impala", status: "proto",
+   what: "Ego networks around accounts, mdm ids, NAICS and uploaded lists.",
+   reads: ["s_pay", "t_dd", "t_cud"]},
+  {id: "a_ws", name: "Workshop community map", kind: "pkg_community_map_workshop.ipynb", status: "built",
+   what: "Graph ML workshop (2026-11-06) real-data community map.",
+   reads: ["t_em", "t_cud"]}
+];
+const UTIL_NB = [
+  {name: "pkg_storage_inventory.ipynb", what: "Read-only: cdi_tm quota, every folder with size, owner, table and purpose, snapshot check, CSV. Its CSV is the definitive list of what exists — use it to confirm the legacy names below before dropping."},
+  {name: "pkg_storage_cleanup.ipynb", what: "Dry run by default. Deletes the agreed folders, drops listed tables, sets every file you own to 2 copies (§4). Rerun §4 after builds."}
+];
+
+/* ---------------------------------------------------------------------
+   TABLES
+   f: [field, definition, why we need it, verdict, note]
+   --------------------------------------------------------------------- */
+const TABLES = [
+/* ============ TRANSACTIONAL ============ */
+{id: "t_ed", name: "pkg_edge_daily", cat: "tx", status: "built", writer: "n_edge", verdict: "keep",
+ grain: "txn_date × src × dst × category", range: "2024-01 → 2026-10", size: "~2.9 GB/month · 0.43 TB counted (3 copies, 11-10)",
+ why: "The only daily view of payments. Periodicity, active days, split-payment and pass-through timing (fraud, TPPP evidence) all need payment dates.",
+ f: [
+  ["txn_date", "Payment date (a posting date on batch rails)", "Timing for periodicity, active days, split payments", "k"],
+  ["src_id · src_kind", "Payer: mdm_id when CUST, counterparty id when CPTY", "Direction of every flow", "k"],
+  ["dst_id · dst_kind", "Payee, same rule", "Direction of every flow", "k"],
+  ["category", "One of 24 source codes (letter = direction, number = rail family)", "Rail and direction derive from it; no separate rail column", "k"],
+  ["cpty_id_src", "Which source id became the counterparty id (A = unq_cpty_acct_id, B = unq_cpty_id); null for internal", "Audit of the id rule", "r", "Mostly implied by category (B for 3B/3C/7B/9B). Tiny in parquet; drop only if never inspected."],
+  ["is_self", "Same mdm_id on both sides (own-account transfer)", "Self-transfers are left out of most metrics", "k", "Derivable (src_id = dst_id) but cheap."],
+  ["amount", "Sum of |trans_amt|, treated as dollars", "Core measure", "k"],
+  ["n_txn", "Number of payments", "Core measure", "k"],
+  ["amt_min · amt_max", "Smallest / largest single payment on the edge that day", "Fixed-amount detection in periodicity", "k"],
+  ["month", "Partition 'YYYY-MM'", "Pruning", "k"]]},
+{id: "t_em", name: "pkg_edge_monthly", cat: "tx", status: "built", writer: "n_edge", verdict: "keep",
+ grain: "src × dst × category per month", range: "2024-01 → 2026-10", size: "~2.4 GB/month · 0.33 TB counted",
+ why: "Read by every metrics notebook, reference data and the Impala apps. Fully derivable from pkg_edge_daily, but re-aggregating ~190M daily rows on every read would be slow, so it earns its space.",
+ f: [
+  ["src_id · src_kind · dst_id · dst_kind · category", "Same keys as the daily table, without txn_date", "Graph at monthly grain", "k"],
+  ["cpty_id_src · is_self", "As in the daily table", "As in the daily table", "k"],
+  ["amount · n_txn", "Monthly dollars and payments", "Core measures", "k"],
+  ["active_days", "Distinct payment days in the month", "Activity and cadence hints", "k"],
+  ["first_dt · last_dt", "First and last payment day in the month", "Recency inside the month", "k"],
+  ["amt_min · amt_max", "Smallest / largest single payment in the month", "No known reader at monthly grain (periodicity reads the daily table)", "r", "Drop at the next edge rebuild if nothing reads them."],
+  ["month", "Partition", "Pruning", "k"]]},
+{id: "t_dd", name: "pkg_dedup_5c6c", cat: "tx", status: "built", writer: "n_edge", verdict: "keep",
+ grain: "one row per dropped 6C duplicate", range: "2024-01 → 2026-10", size: "~0.13 GB/month",
+ why: "Records the 6C RTP rows dropped as re-recordings of 5C payments. Feeds the 6C → 5C id crosswalk (ent_l1) and lets the ego-network app anti-join the raw payment table.",
+ f: [
+  ["trans_id_drop", "6C transaction dropped", "Anti-join on neo4j_payments (ego app)", "k"],
+  ["trans_id_keep", "5C transaction kept", "Audit of the pairing", "k"],
+  ["tier", "1 = same day, 2 = 6C dated one day later", "Documents the DST-driven date shift", "k"],
+  ["dt_drop · dt_keep", "Dates of the two rows", "Audit", "k"],
+  ["acct", "PNC deposit account receiving", "Audit only", "r"],
+  ["amount", "Amount of the pair", "Audit only", "r"],
+  ["cpty_id_drop · cpty_id_keep", "Counterparty ids on the 6C and 5C rows", "Builds ent_l1 (6C P2P id folded into its 5C id)", "k"],
+  ["month", "Partition", "", "k"]]},
+
+/* ============ COUNTERPARTY STATIC ============ */
+{id: "t_cdim", name: "pkg_cpty_dim", cat: "cps", status: "built", writer: "n_ref", verdict: "merge", into: "t_map",
+ grain: "one row per cpty_id", range: "all months", size: "~253M rows",
+ why: "Dominant name, bank and type per counterparty id. Same grain and same notebook as pkg_cpty_entity_map_v2, and every reader joins the two: fold its useful columns into the map and drop it.",
+ f: [
+  ["cpty_id", "Counterparty id (account id A or hashed id B)", "Key", "k"],
+  ["cpty_id_src", "A / B", "Already in the map", "d"],
+  ["cpty_name · fi · cpty_type", "Dominant name, raw bank name and type over all months", "Display, FI fallback, fraud notebook", "k", "Move into the map."],
+  ["first_month · last_month · active_months", "Life span of the id", "Newness / dormancy filters", "k", "Move into the map."],
+  ["n_txn · amount", "Lifetime totals", "Picks the dominant values; no known downstream reader", "r"],
+  ["categories", "List of category codes the id appears in", "Little use downstream", "r"],
+  ["is_payee · is_payer", "Ever received / ever paid", "Cheap role flags", "k"],
+  ["n_name_variants", "Distinct names seen on the id", "Data quality, merges", "k"],
+  ["is_business", "Business flag from the v1 name typer", "Superseded by name_class (typer v2) in the map", "d"],
+  ["name_is_fi", "Name looks like a bank", "Superseded by name_class = bank", "d"],
+  ["is_placeholder", "Placeholder name (BANK ACCOUNT NAME, UNKNOWN …)", "Superseded by name_class = placeholder", "d"],
+  ["name_key", "Cleaned merge key", "Duplicate of the map's name_key", "d"]]},
+{id: "t_map", name: "pkg_cpty_entity_map_v2", cat: "cps", status: "built", writer: "n_ref", verdict: "slim",
+ grain: "one row per cpty_id (one row per id enforced since 2026-10-29)", range: "all months", size: "~253M ids",
+ why: "Turns account-level counterparty ids into entities. Every counterparty and customer metric counts at ent_l2.",
+ cols: "Column list from the v3 handoff; check against DESCRIBE before editing.",
+ f: [
+  ["cpty_id · cpty_id_src", "Counterparty id and its source", "Key", "k"],
+  ["ent_l0", "Raw id", "Always equals cpty_id", "d"],
+  ["ent_l1", "6C P2P id folded into its 5C id", "Removes the RTP double identity", "k"],
+  ["ent_l2", "Entity: N: across banks, F: within one bank, D: digit-only names; people, banks, placeholders stay at ent_l1", "The entity every metric counts", "k"],
+  ["ent_l2_fi", "Entity split by bank", "Reader unclear", "r"],
+  ["rule", "Why the id merged: identity / crosswalk_6c_5c / business_name / business_name_fi / numeric_fi", "Explains any merge", "k"],
+  ["name_class", "Typer v2: business / person / bank / unknown / numeric_name / placeholder / no_name", "Labels, screens in apps and fraud", "k"],
+  ["type_reason", "Which typer rule fired", "Debugging trail", "r"],
+  ["name_clean", "Cleaned name", "Search; derivable from the name", "r"],
+  ["name_key", "Merge key (space-insensitive since 2026-10-29)", "Merges, same-name lookups", "k"],
+  ["key_blocked", "Key blocked from cross-bank merging", "Debugging trail", "r"],
+  ["+ from pkg_cpty_dim", "cpty_name, fi, cpty_type, first/last/active months, is_payee, is_payer, n_name_variants", "One counterparty-id table instead of two", "k", "Proposed merge."]]},
+{id: "t_ced", name: "pkg_cpty_entity_dim", cat: "cps", status: "built", writer: "n_cpm", verdict: "keep",
+ grain: "one row per ent_l2 entity", size: "",
+ why: "Entity attributes the apps need: dominant name / class / type, banks, lifetime dollars, and whether the name matches a PNC organisation.",
+ cols: "Column names summarised from the handoff; exact names in the notebook.",
+ f: [
+  ["ent_id (ent_l2)", "Entity key", "Joins to pkg_cpty_metrics_monthly", "k"],
+  ["dominant name · class · type", "Picked deterministically", "Display, filters", "k"],
+  ["n_ids", "Account ids merged into the entity", "Merge size, data quality", "k"],
+  ["fi_dom · n_fi", "Main bank and number of banks", "Bank filters", "k"],
+  ["lifetime amount", "All-time dollars", "Ranking", "k"],
+  ["pnc_match_n · pnc_tm_match_n", "PNC (TM) organisations with the same cleaned name", "\"Same name as a PNC client\" in the apps", "k"]]},
+
+/* ============ BANK REFERENCE ============ */
+{id: "t_fir", name: "pkg_fi_routing", cat: "fi", status: "built", writer: "n_ref", verdict: "merge", into: "t_fin", optional: true,
+ grain: "one row per 9-digit routing number", size: "small",
+ why: "Canonical bank name per routing number (its latest-month name), so mergers and renames don't look like bank changes.",
+ f: [
+  ["routing", "9-digit routing number", "Key (prefix of A-type counterparty ids)", "k"],
+  ["fi_canonical", "Canonical bank name", "Every bank metric", "k"],
+  ["change_type", "single name / spelling variant / renamed-acquired / concurrent names", "Documents mergers", "k"],
+  ["switch_month", "Month a rename took effect", "Merger watch (#12)", "k"],
+  ["first_month · last_month", "Life span of the routing", "", "k"],
+  ["n_names · n_keys · names_seen", "Raw spellings behind it", "Audit", "r"],
+  ["ids · amt", "Size of the routing", "Audit", "r"]]},
+{id: "t_fin", name: "pkg_fi_name_map", cat: "fi", status: "built", writer: "n_ref", verdict: "merge", optional: true,
+ grain: "raw bank name → canonical", size: "small",
+ why: "Fallback when an id has no routing prefix: a raw bank name maps to a canonical bank only when one canonical holds ≥ 90% of its dollars.",
+ f: [
+  ["fi_raw", "Raw bank name as it appears on payments", "Key", "k"],
+  ["fi_canonical", "Canonical bank (null / raw when ambiguous)", "Bank metrics", "k"],
+  ["source", "routing / ambiguous / no routing", "Why it mapped (or not)", "k"]],
+ mergeNote: "Optional: one lookup pkg_fi_canonical (key_type = routing | name, key, fi_canonical, change_type, …) instead of two. Small tables; the gain is one less table, not space."},
+
+/* ============ COUNTERPARTY DYNAMIC ============ */
+{id: "t_cpm", name: "pkg_cpty_month", cat: "cpd", status: "built", writer: "n_edge", verdict: "keep",
+ grain: "cpty_id × category × type × name × FI per month", range: "2024-01 → 2026-10", size: "~1.65 GB/month",
+ why: "Names, types and banks exactly as they appear on payments each month: input to canonical FI and the counterparty dim, the monthly bank of each id (customer bank metrics), and names per account in the apps.",
+ f: [
+  ["cpty_id · cpty_id_src", "Counterparty id and its source", "Key", "k"],
+  ["category", "Category code", "Part of the grain", "r", "Check whether any reader needs category here; without it the table has fewer rows."],
+  ["cpty_type", "CPTY / MERCHANT / P2P_CPTY / NON_PNC_ACH_ORIGINATOR", "Type of the id", "k"],
+  ["cpty_name", "Name on the payment", "Several names per account (SNECMA / SAFRAN)", "k"],
+  ["fi", "Counterparty's bank as named on the payment", "Monthly bank per id (largest amount)", "k"],
+  ["n_txn · amount", "Payments and dollars", "Dominant-value picks", "k"],
+  ["month", "Partition", "", "k"]]},
+{id: "t_cmm", name: "pkg_cpty_metrics_monthly", cat: "cpd", status: "built", writer: "n_cpm", verdict: "slim",
+ grain: "ent_l2 entity × month", range: "2024-01 → 2026-10", size: "~60–64M rows/month · 0.48 TB counted",
+ why: "Counterparty behaviour with PNC customers: reach, flows, concentration, churn of PNC customers, banks, hub tier. Feeds customer metrics (hub exposure, eligibility), Prospect Finder, TPPP and attrition features.",
+ cols: "~98 columns; per-direction metrics carry _in / _out (counterparty's view: _in = receives from PNC customers).",
+ f: [
+  ["ent_id · month", "Entity and month", "Key", "k"],
+  ["ent_name · name_class", "Entity name and class repeated every month", "Static per entity: already in pkg_cpty_entity_dim", "v", "Serve through a view; the apps read them from this table today."],
+  ["eligible", "≥ 10k both directions over the trailing 12 months → full metric set", "Simple, explainable eligibility", "k"],
+  ["amt_in · amt_out · n_txn_in · n_txn_out", "Monthly dollars and payments with PNC customers", "Core flows (slim row)", "k"],
+  ["amt_all", "amt_in + amt_out", "One addition", "x"],
+  ["n_cust_in · n_cust_out · n_cust_all · n_ids_active", "Distinct PNC customers (degree) and active account ids", "Reach, hub tiers", "k"],
+  ["net_in · two_way_ratio", "amt_in − amt_out; min / max of the two", "One formula each", "x"],
+  ["avg_ticket_{in,out}", "amt / n_txn", "One division", "x"],
+  ["active_days_{in,out} · amt_self_{in,out}", "Payment days; dollars on own-account edges", "Cadence, self-pay", "k"],
+  ["n_cust_tm · n_family · tm_share · org_share (_{in,out})", "TM customers, corporate families, dollar shares", "Who it serves", "k"],
+  ["top1_share · hhi · top_cust (_{in,out})", "Concentration and the largest PNC customer (mdm_id)", "Dependence on one client", "k"],
+  ["top_cust_name_{in,out}", "Name of the largest customer", "Lookup from pkg_cust_dim by top_cust", "d"],
+  ["n_naics2 · naics2_top · naics2_top_share · naics2_entropy (_{in,out})", "Sector mix of its PNC customers (NULL below 5 valid-NAICS customers, ~99% NULL by design)", "Industry hints for big counterparties (NAICS imputation #5)", "k", "Mostly NULL but cheap in parquet."],
+  ["naics2_top_desc_{in,out}", "Description of naics2_top", "Lookup by code", "d"],
+  ["dep_wavg · n_cust_dep50 (_{in,out})", "How much its PNC customers depend on it", "Concentration risk, contagion", "k"],
+  ["new_cust · reactivated_cust · retained_cust · lost_cust (_{in,out})", "Churn of its PNC customers", "Growth split (#15), prospect presets", "k"],
+  ["rec_standing · rec_broken (_{in,out})", "Recurring PNC relationships standing / broken", "Relationship health", "k"],
+  ["share_{rail}_{in,out} · n_rails_{in,out}", "Rail mix", "Processor signatures, whitespace", "k"],
+  ["n_fi · top_fi_share · fi_new · fi_lost", "Banks it uses and bank changes", "Bank moves, merger watch", "k"],
+  ["hub_tier", "0–3: P99 / P99.9 / P99.99 of degree or strength (exact cut-offs)", "Hub exclusion everywhere", "k"],
+  ["deg_x_median", "n_cust_all ÷ median eligible degree", "Median degree is 1, so it repeats n_cust_all", "d", "hub_med15 was already dropped (2026-10) for the same reason."]]},
+
+/* ============ CUSTOMER STATIC ============ */
+{id: "t_cud", name: "pkg_cust_dim", cat: "cs", status: "built", writer: "n_ref", verdict: "keep",
+ grain: "one row per mdm_id (current state)", size: "23.8M mdm_ids · 3.02M TM",
+ why: "The only customer dimension and the bridge between payments (mdm_id) and bank data (customer_pwr_id). Read by almost every notebook and app.",
+ f: [
+  ["mdm_id", "Bank-wide customer id", "Key of every PKG customer table", "k"],
+  ["customer_pwr_id", "TM power id (10-digit string)", "Join to TM, deposit and attrition tables", "k"],
+  ["master_pwr_id", "Ultimate parent power id", "Corporate family", "k"],
+  ["customer_name", "Latest name", "Display", "k"],
+  ["party_type", "O organisation / P person", "Screens (orgs only, people out)", "k"],
+  ["naics_cd · naics_desc · naics2 · naics_status", "Industry (valid / placeholder / missing)", "Sector metrics, peers, NAICS labels (#5)", "k"],
+  ["is_tm", "Has a customer_pwr_id", "Main population filter", "k"],
+  ["pwr_shared", "Power id held by 2+ mdm_ids", "Guard on power-id joins", "k"],
+  ["family_size", "Customers per master_pwr_id", "Family context", "k", "Derivable, but cheap and handy."],
+  ["customer_start_dt", "Customer since", "Tenure", "k"],
+  ["load_dt · n_load_versions", "Version date used and number of versions", "Audit of the 'latest load' rule", "r"],
+  ["in_neo4j_customer", "Found in neo4j_customer", "Guard (all edge customers were found so far)", "k"],
+  ["first_edge_month · last_edge_month", "First / last month seen in the edges", "Activity span", "k"]]},
+
+/* ============ CUSTOMER DYNAMIC · PAYMENTS ============ */
+{id: "t_pr4", name: "pkg_cust_pair_month_v4", cat: "cdp", status: "built", writer: "n_cum", verdict: "slim",
+ grain: "customer × dir × scope × counterparty per month", range: "2024-01 → 2026-10", size: "~2.7 GB/month · 0.28 TB counted",
+ why: "Who each customer pays and is paid by, at entity level. Feeds periodicity (side of each stream), network exposure, warm introductions, round-trip checks.",
+ f: [
+  ["cust", "mdm_id", "Key", "k"],
+  ["dir", "in = received, out = paid", "Key", "k"],
+  ["scope", "int (other PNC customer) / ext (external) / self (same mdm_id)", "Key", "k"],
+  ["other", "ent_l2 for ext, mdm_id for int", "Key", "k"],
+  ["amount · n_txn", "Dollars and payments", "Core measures", "k"],
+  ["o_fi", "Largest-dollar canonical bank of the counterparty", "Bank of each relationship", "k"],
+  ["n_fi", "Banks the counterparty used with this customer", "Multi-bank relationships", "k"],
+  ["o_class", "Name class of the counterparty (typer v2)", "Business vs person splits", "k"],
+  ["o_biz", "Business flag from the v1 typer", "Superseded by o_class", "d"],
+  ["o_self", "Own-name account at another bank (self-pay match)", "Leakage, periodicity side = own", "k"],
+  ["o_is_tm · o_party_type · o_naics2", "Attributes of internal counterparties (scope = int)", "Current-state copies from pkg_cust_dim by other = mdm_id", "v"],
+  ["month", "Partition", "", "k"]]},
+{id: "t_mt4", name: "pkg_cust_metrics_monthly_v4", cat: "cdp", status: "built", writer: "n_cum", verdict: "slim",
+ grain: "one row per mdm_id per month", range: "2024-01 → 2026-10", size: "~2.1 GB/month · 0.25 TB counted · ~171 columns",
+ why: "The customer payment profile: flows, breadth, churn, recurring relationships, banks, self-pay, sector, rails, hub exposure. The intended feature source for attrition, fraud, signal panel, TPPP.",
+ cols: "Naming {metric}_{scope}_{dir}: scope int / ext / self / all; dir in / out. Same columns as v3. Attrition m4 auto-discovers numeric columns: removing any column changes its feature set, so do it together with the m4 retrain.",
+ f: [
+  ["mdm_id · month", "Key", "Key", "k"],
+  ["customer_pwr_id", "Power id", "Join key to TM / deposit / attrition tables", "k"],
+  ["master_pwr_id · customer_name · party_type · naics_cd · naics_desc · naics2 · naics_status · is_tm · pwr_shared · family_size · customer_start_dt · in_neo4j_customer", "Identity block copied from pkg_cust_dim on every row", "Current-state values repeated across 34 months (~8M rows each)", "v", "A view joining pkg_cust_dim keeps the table self-explanatory to readers without storing copies. Your call: it changes the Sept convention."],
+  ["amt_ · ntxn_{int,ext,self,all}_{in,out}", "Dollars and payments by scope and direction", "Core flows", "k"],
+  ["active_days_{dir}", "Payment days (daily edges)", "Activity", "k"],
+  ["avg_ticket_{dir} · ext_share_{dir} · net_flow_all · net_flow_ext · passthrough_ratio", "Ratios / differences of stored flows", "One formula each", "x", "Keep if the models should see them directly."],
+  ["ncpty_{int,ext,all}_{dir} · top1_share_{dir} · hhi_{dir}", "Breadth and concentration", "fin/breadth signals, concentration", "k"],
+  ["new_ / reactivated_ / retained_ / lost_cpty_{int,ext}_{dir} · retention_{dir} · new_amt_share_{dir} · lost_amt_share_{dir} · history_months", "12-month churn of counterparties (entity level)", "Attrition, contagion", "k"],
+  ["rec_standing_{dir} · rec_broken_{dir} · rec_broken_share_{dir} · rec_broken_amt_share_{dir}", "Recurring relationships (≥ 4 of previous 6 months) and breaks", "Signal panel C4/C5, attrition", "k"],
+  ["n_fi_{dir} · n_fi_ach_{dir} · top_fi_share_{dir} · fi_coverage_{dir} · top_fi · pnc_fi_share", "Banks on the other side (n_fi_ach_out = fin_out_n, best attrition signal)", "Attrition, competitor banks", "k"],
+  ["new_ / reactivated_ / retained_ / lost_fi_{dir} · fi_retention_{dir} · fi_rec_broken_{dir} · fi_rec_broken_share_{dir}", "Bank churn", "Attrition", "k"],
+  ["cpty_bank_moved_{dir} · lost_fi_cpty_moved_{dir} · fi_rec_broken_cpty_moved_{dir} · fi_rec_broken_net_{dir} · fi_rec_broken_net_share_{dir}", "Bank changes driven by the counterparty (≥ 50% of dollars now flow with the same counterparties at other banks)", "Separates 'partner moved' from 'client moved'", "r", "QA: mostly processors rotating banks (PayPal, Stripe). Keep until the rotator-flag decision."],
+  ["selfpay_amt_{dir} · selfpay_share_{dir} · selfpay_n_fi_{dir} · selfpay_top_fi", "Money to / from own-name accounts elsewhere", "Deposit leakage (#1), signal D1", "k"],
+  ["ext_business_share_{dir} · ext_person_share · int_tm_share_{dir} · int_org_share_{dir}", "Composition of counterparties", "Who it trades with (redefined in v3)", "k"],
+  ["n_naics2_{dir} · naics2_top_share_{dir} · naics2_entropy_{dir} · same_naics2_share_{dir}", "Sector mix of internal counterparties", "Peers, contagion", "k"],
+  ["share_{ACH,WIRE,RTP_PRT,RTP_P2P,CHECK,PCARD}_{dir} · n_rails_{dir}", "Rail mix", "Whitespace (#3), attrition (check/RTP go first)", "k"],
+  ["n_hub_t1 · hub_t1_share", "Exposure to tier ≥ 1 hubs (P99)", "Barely discriminates (median share 1.0 for TM)", "d"],
+  ["n_hub_t2 · n_hub_t3 · hub_t2_share · hub_t3_share", "Exposure to tier ≥ 2 / 3 hubs", "Hub exposure", "k"],
+  ["n_cpty_elig · elig_share", "Counterparties with full counterparty metrics", "Link to the counterparty table", "k"]]},
+{id: "t_fi4", name: "pkg_cust_fi_month_v4", cat: "cdp", status: "built", writer: "n_cum", verdict: "keep",
+ grain: "TM customer × direction × canonical bank per month", range: "2024-01 → 2026-10", size: "~0.18 GB/month",
+ why: "Where TM customers' money goes, bank by bank: competitor banks, destination of departing money (m5 §10b), future FI metrics. Not derivable from the pair table (pairs keep only one bank per entity).",
+ cols: "Measures per bank (dollars, counterparties); exact column names in pkg_cust_metrics_dictionary_v4.",
+ f: [
+  ["customer · dir · bank (canonical)", "Keys", "Key", "k"],
+  ["dollars · counterparties", "Flows and counterparties at that bank", "Share of wallet by competitor", "k"],
+  ["month", "Partition", "", "k"]]},
+{id: "t_rs", name: "pkg_cust_reg_stream", cat: "cdp", status: "built", writer: "n_per", verdict: "slim",
+ grain: "stream (customer × dir × counterparty) × month — due, live or resumed streams", range: "2024-01 → 2026-10", size: "~12–16 GB/month · 1.26 TB counted (largest table)",
+ why: "Every regular payment stream with its schedule, expectation, events and forecast. Base of the signal panel (A/B signals), liquidity forecasting and future FI metrics.",
+ cols: "~70 columns. v1.1 added exp_bias and exp_last; v1.2 (not run) drops p_continue.",
+ f: [
+  ["cust · dir · side · other · month", "Stream keys; side = ext / int / own (own-name account elsewhere)", "Key", "k"],
+  ["rail · bank · o_class", "Rail of the largest payment, counterparty's main bank, name class", "Segmenting, bank views", "k"],
+  ["raw_id", "Counterparty id of the largest payment on the last payment day", "Account-level bank view", "r", "Keep only if FI metrics will need the account."],
+  ["status · due · live · became_regular · cadence · cadence_p", "Where the stream stands; cadence now and at the start of the month", "Events, signal panel", "k"],
+  ["med_gap · gap_p10 · gap_p90 · ontime_share · pay_dom · daily_fill", "Schedule: usual gap, spread, on-time share, usual day, daily fill", "Late / skipped tests, projected dates", "k"],
+  ["first_dt · last_dt · active_months", "History span", "", "k"],
+  ["amt_med · amt_med3 · amt_last · amt_mean · amt_mad · spread", "Amount history and its stability", "Predictors and their trust", "k"],
+  ["amt_sd · amt_p10 · amt_p90", "More history statistics", "Analysis; v1.2 uses p10/p90 for amt_low/high", "r"],
+  ["s12 · s12_share", "Stream dollars in 12 months and share of the customer's direction total", "Dependence", "k"],
+  ["amt · ntxn", "This month", "Actuals", "k"],
+  ["n_exp · exp_amt · exp_lo · exp_hi · exp_bias", "Expected payments and dollars with interval and group bias", "Expectation", "k"],
+  ["exp_med · exp_med3 · exp_mean · exp_last", "Raw predictors for comparison", "The calib table already records each group's choice and error", "d", "Drop once v1.2 settles the predictor rule."],
+  ["shortfall", "max(exp_amt − amt, 0)", "One formula", "x"],
+  ["late · early · skipped · days_late · overdue · stopped · payer_wide · resumed · amt_low · amt_high", "Events this month", "Signal panel A1–A3, B2–B3", "k"],
+  ["next_dt", "Next projected payment date", "Forecasting", "k"],
+  ["next_lo_dt · next_hi_dt", "last_dt + gap_p10 / gap_p90", "One formula", "x"],
+  ["fc1_n · fc1_amt · fc1_lo · fc1_hi · fc3_amt", "Next-month and 3-month forecasts", "Liquidity (#25)", "k"],
+  ["p_continue", "1 − past stop rate", "Replaced by forecast multipliers in v1.2", "d"]]},
+{id: "t_rmo", name: "pkg_cust_reg_month", cat: "cdp", status: "built", writer: "n_per", verdict: "derive",
+ grain: "customer × dir × side × cadence (irregular = the rest)", range: "2024-01 → 2026-10",
+ why: "Cadence mix of each customer's dollars. Every column is a sum over pkg_cust_reg_stream by cadence, and 'irregular' = pkg_cust_reg_total.amt_all minus the regular part, so a view can replace it.",
+ f: [
+  ["cust · dir · side · cadence", "Keys", "", "x"],
+  ["amt · ntxn · n_active · n_due · amt_due · exp_amt · at_risk_amt · shortfall", "Sums over the cadence's streams", "Cadence mix, coverage by cadence", "x"],
+  ["n_late … n_amt_high · n_live · n_became_regular", "Event counts", "", "x"],
+  ["fc1_amt · fc3_amt · s12_live", "Forecast sums", "", "x"]]},
+{id: "t_rto", name: "pkg_cust_reg_total", cat: "cdp", status: "built", writer: "n_per", verdict: "keep",
+ grain: "customer × dir × side per month", range: "2024-01 → 2026-10",
+ why: "Customer-level coverage, expected vs received and calibrated forecasts. Signal B1 and the liquidity customer forecast read it; the interval calibration can't be rebuilt from streams alone.",
+ f: [
+  ["cust · dir · side · month", "Keys", "", "k"],
+  ["amt_all · ntxn_all · n_active", "All dollars of the month (regular or not)", "Denominator", "k"],
+  ["amt_due · n_due · exp_amt · exp_lo · exp_hi", "Due streams and expectation with calibrated interval", "Expected vs received", "k"],
+  ["coverage", "amt_due / amt_all", "One division", "x"],
+  ["received_share", "amt_due / exp_amt", "Signal B1; one division", "x", "Keep if the panel reads it directly."],
+  ["at_risk_amt · shortfall", "Expected dollars overdue or stopped; shortfall sum", "Stress", "k"],
+  ["n_live · fc1_amt · fc1_lo · fc1_hi · fc3_amt · s12_live · top_share", "Forecasts and concentration", "Liquidity (#25)", "k"],
+  ["n_became_regular … n_amt_high", "Event counts", "Panel QA", "k"]]},
+{id: "t_rca", name: "pkg_cust_reg_calib", cat: "cdp", status: "built", writer: "n_per", verdict: "keep",
+ grain: "calibration group × month", size: "small",
+ why: "Records which predictor, bias and interval each group used each month (fitted on earlier months only). Needed to reproduce or audit any forecast.",
+ f: [
+  ["level · side · group · bucket · rail", "Group definition (stream / customer / stop rate)", "", "k"],
+  ["n", "Rows behind the numbers", "", "k"],
+  ["q_lo · q_mid · q_hi · stop_rate", "Interval quantiles, stop rate", "", "k"],
+  ["predictor · bias · per-predictor error (v1.1)", "Chosen predictor and its correction", "Audit of the choice", "k"],
+  ["prior_months", "Months the calibration used", "", "k"]]},
+
+/* ============ CUSTOMER DYNAMIC · BANK DATA ============ */
+{id: "t_tm", name: "pkg_tm_cust_month", cat: "cdb", status: "built", writer: "n_tm", verdict: "slim",
+ grain: "one row per power id per analysis month", range: "2023-01 → 2026-09 (45 months)", size: "1.9M → 3.0M rows/month",
+ why: "TM services and pricing (accounts, fees, earnings credit, FTP value) plus the credit block (PD, default, DHE, past due, watchlist, revenue, IRIS). Credit outcomes for contagion and early warning; value at risk for attrition.",
+ cols: "Column groups from the handoff; v4 changes already agreed: drop inv_bal / avg_bal, add cash & channel columns, RM-change flags.",
+ f: [
+  ["customer_pwr_id · month", "Key (analysis month, same meaning as PKG months)", "", "k"],
+  ["in_ofs · had_ofs_prev · cust_gone · in_cust_fact", "In TM analysis this / last month; relationship gone; in the customer fact", "Universe and exits", "k"],
+  ["n_acct · n_acct_open · n_acct_new · n_acct_gone · n_acct_closed_in_month", "TM analysis accounts and their events", "Accounts leaving (E2)", "k"],
+  ["inv_bal · avg_bal", "Balances from OFS", "Superseded by pkg_dep_cust_month", "d", "Agreed for v4."],
+  ["analyzed_chrg · waived · eca_used · billed", "Fees (leaf accounts only); billed is lumpy", "Value at risk, pricing", "k"],
+  ["ecr_amt · ecr_rate_wavg · ecr_rate_max", "Earnings credit (kept here only)", "Leakage / pricing", "k"],
+  ["ftp_value", "Deposit FTP value", "Value at risk", "k"],
+  ["n_fact_rows", "Customer-fact rows behind the month", "QA only", "d"],
+  ["pd_grade · pd_pct (now / 1m / 3m / 12m) · is_default", "PD (worst row) and default", "Credit signals G1, G6", "k"],
+  ["dhe · wrre · mre · soft_exposure · watchlist_exposure · past_due_days", "Exposures and delinquency", "G2, G3, G5", "k"],
+  ["gross / credit / non-credit / TM revenue 12m · ep_12m", "12-month revenue and economic profit", "Value, ranking", "k"],
+  ["iris_condition · iris_direction · iris_score · credit_exposure_type", "Industry risk and exposure type", "G4", "k"],
+  ["+ v4: cash & channel columns", "From cdm_tm_cor_trans_agg_v (branch / logistics cash, ACH, wires, lockbox, RDC …), only what PKG doesn't already hold", "Cash (F4), channel attrition", "k", "Agreed 2026-11-10, not built."]]},
+{id: "t_tmp", name: "pkg_tm_cust_prod_month", cat: "cdb", status: "built", writer: "n_tm", verdict: "slim",
+ grain: "power id × TM product (prod_desc_ofs, 78 products) × month", range: "2023-01 → 2026-09",
+ why: "Which TM products each client uses and how much: whitespace (#3), product propensity (#8), signals F1/F2. Needs its own finer grain.",
+ f: [
+  ["customer_pwr_id · TM product · month", "Keys", "", "k"],
+  ["n_service_cd · n_acct", "Service codes and accounts on the product", "Breadth of use", "k"],
+  ["n_rows", "Revenue rows", "Row counts are not usage (finer service codes inflate them)", "d"],
+  ["n_rows_volume", "Rows with volume", "Usage", "k"],
+  ["pxv", "Price × volume: smooth monthly TM revenue", "Revenue per product", "k"],
+  ["first_month", "First month seen (counted from 2023-01)", "Adoption labels", "k"]]},
+{id: "t_dm", name: "pkg_dep_cust_month", cat: "cdb", status: "pending", writer: "n_dep", verdict: "keep",
+ grain: "one row per power id per month (every current CDM power id with deposits)", range: "2023-01 → latest (planned)", size: "~0.06 TB for 46 months at 2 copies (estimate)",
+ why: "The single balance source from now on (decided 2026-11-10): replaces OFS balances in the TM table and lap_dsi in attrition and fraud.",
+ cols: "From the notebook as delivered; good moment to trim before the first real run.",
+ f: [
+  ["customer_pwr_id · month", "Key (calendar month of the balances)", "Joins TM table one-to-one", "k"],
+  ["is_org · in_pkg · has_dep", "Organisation; also a PKG customer; had deposits", "Scope flags", "k"],
+  ["n_days · n_days_present", "Business days; days with accounts", "Coverage", "k"],
+  ["dep_bal_eom · dep_bal_mean · dep_bal_min · dep_bal_max · dep_bal_std", "Daily-balance statistics (off-balance-sheet sweeps excluded)", "Balance level and volatility (E1, idle cash #9)", "k"],
+  ["dep_bal_first", "First business day balance", "Change within the month", "r"],
+  ["dep_drawdown_max · dep_drawdown_pct", "Largest drop from the month's peak", "Stress inside the month", "k"],
+  ["days_negative · overdraft_max · acct_days_negative", "Overdrafts", "Distress", "k"],
+  ["bal_{family}_eom · bal_{family}_mean", "By family: business DDA, retail, MMDA, CD, sweep on, sweep off, other", "Product mix, sweeps kept apart", "r", "14 columns; keep eom for all, mean only where a use case needs it."],
+  ["n_acct · n_acct_eom_open · n_acct_new · n_acct_closed · n_acct_dormant_new · n_acct_gone", "Account events against the previous month-end", "Exits, attrition labels", "k"],
+  ["int_rate_wavg · interest_paid_month", "Interest rate and interest paid", "Pricing", "k"]]},
+{id: "t_dd2", name: "pkg_dep_cust_daily", cat: "cdb", status: "off", writer: "n_dep", verdict: "decide",
+ grain: "organisation power id × business day", range: "2023-01 → (when switched on)", size: "~1B rows from 2023",
+ why: "Day-level balances for contagion and liquidity event studies. WRITE_DAILY is off in the latest notebook: build it only when an event study needs it.",
+ f: [
+  ["customer_pwr_id · bal_date", "Keys", "", "k"],
+  ["dep_bal · bal_{family}", "Balance by family", "Event timing to the day", "k"],
+  ["n_acct · n_acct_negative", "Accounts and overdrawn accounts", "", "k"],
+  ["carried", "Days carried forward from a missing / partial load", "Data quality", "k"]]},
+
+/* ============ USE-CASE OUTPUTS ============ */
+{id: "t_aam", name: "pkg_attr_acct_month", cat: "uc", status: "built", writer: "n_n1", verdict: "retire",
+ grain: "account × month (deposit panel)", size: "not measured",
+ why: "Account-level monthly deposit panel from lap_dsi, built once by the attrition readiness notebook. pkg_dep_cust_month covers the same ground from deposit_master.",
+ cols: "Columns not recorded in notes.",
+ f: [["account-level balances, status, live flag, power id", "Monthly panel from lap_dsi", "Readiness checks, re-linking", "d"]]},
+{id: "t_acm", name: "pkg_attr_cust_month", cat: "uc", status: "built", writer: "n_n1", verdict: "retire",
+ grain: "power id × month (t index from LBL_START)", size: "not measured",
+ why: "Attrition month panel and labels read by m4: live, money still here, normal balance. Rebuild the label logic on pkg_dep_cust_month, then drop.",
+ cols: "Main columns as read by m4 / m5.",
+ f: [
+  ["cust_pwr_id · t · ym", "Keys", "", "k"],
+  ["live · msh", "Accounts live; money still here", "m4 population and target", "k", "Keep the logic, rebuild from pkg_dep_cust_month."],
+  ["bal_avg · bal_norm · n_live_accts · bal_nibdda · bal_ibdda · bal_mmda · bal_sweep · absent", "Balances and account counts", "Duplicates pkg_dep_cust_month", "d"]]},
+{id: "t_acd", name: "pkg_attr_cust_dim", cat: "uc", status: "built", writer: "n_n1", verdict: "retire",
+ grain: "one row per power id", size: "small",
+ why: "Exit labels per client (full exit, balance exit, provisional). Rebuild from pkg_dep_cust_month with m4's rebase.",
+ f: [
+  ["cust_pwr_id", "Key", "", "k"],
+  ["ab_t · exit_t · b_t · provisional", "Balance-exit and full-exit month, confirmation", "m4 labels", "k", "Keep the logic, rebuild."],
+  ["bal_med_live", "Median live balance", "Dollar weighting", "k"]]},
+{id: "t_acf", name: "pkg_attr_cpty_features_monthly", cat: "uc", status: "built", writer: "n_acf", verdict: "drop",
+ grain: "power id × month", size: "not measured",
+ why: "Model-5 features (own-name accounts, migrated partners, broken relationships with live partners, partner-adjusted change). m5 was dropped and m4 doesn't read it.",
+ f: [
+  ["own_known_n · own_ext_n_{in,out} · own_ext_amt_in", "Own-name accounts elsewhere", "Unused since m5 dropped", "d"],
+  ["mig_n_{in,out} · mig_dual_n_{in,out} · mig_share_in", "Partners migrated / dual-routed", "Unused (mig_dual is a possible TPPP signal)", "d"],
+  ["own_chg · partner_chg · padj", "Partner-adjusted change", "Unused", "d"]]},
+{id: "t_fs", name: "pkg_fraud_signals", cat: "uc", status: "built", writer: "n_fr", verdict: "keep",
+ grain: "flagged entity × last 3 months", size: "small",
+ why: "Pattern scores, tiers and evidence the suspicious-activity module shows; too heavy to compute in the app.",
+ f: [["entity · month · pattern scores · tier · evidence", "Per pattern: pass-through, funnel, split, spike, round-trip", "App signal cards", "k"]]},
+{id: "t_fh", name: "pkg_fraud_history", cat: "uc", status: "built", writer: "n_fr", verdict: "keep",
+ grain: "flagged entity × 12 months", size: "small",
+ why: "12 months of metrics and balances for flagged entities only (charts on the customer page).",
+ f: [["entity · month · metrics · balance", "History for charts", "App", "k", "Balances should come from pkg_dep_cust_month once lap_dsi is retired."]]},
+{id: "t_fe", name: "pkg_fraud_evidence", cat: "uc", status: "built", writer: "n_fr", verdict: "keep",
+ grain: "near-threshold payment days and round-trip pairs", size: "small",
+ why: "Row-level evidence for split payments and round-trips (scanning daily edges in the app is too slow).",
+ f: [["entity · day / counterparty · amounts", "Evidence rows", "App", "k"]]},
+{id: "t_tps", name: "pkg_tppp_* score tables", cat: "uc", status: "built", writer: "n_tp", verdict: "decide",
+ grain: "screened clients / counterparties (window averages)", size: "~70K + ~66K rows per version",
+ why: "Look-alike and prospect scores with warm introductions. Each notebook version wrote its own names, so several generations may sit in cdi_tm.",
+ cols: "Names written across versions: pkg_tppp_cust_scores, pkg_tppp_cpty_scores, pkg_tppp_cpty_intros (v3–v5); pkg_tppp_lookalikes_v6 / _v7, pkg_tppp_prospects_v6 / _v7 (v6–v7). Confirm against the inventory CSV.",
+ f: [["client / entity · features · scores · flags · reasons · intros", "Scores and reasons", "TPPP team review", "k", "Keep only the latest version's tables, under unversioned names."]]},
+{id: "t_tpe", name: "pkg_tppp_cpty_evidence_monthly", cat: "uc", status: "built", writer: "n_tpe", verdict: "keep",
+ grain: "counterparty entity (ent_id) × month", size: "small",
+ why: "Sums and counts the TPPP app turns into evidence ratios for any period: pass-through timing, payday concentration, co-clients with registered TPPPs, switchers.",
+ cols: "Measures from the notebook header; exact column names in the notebook.",
+ f: [
+  ["ent_id · month", "Keys", "", "k"],
+  ["money out · money out matched by money in within PASS_DAYS", "Pass-through", "Processor signature", "k"],
+  ["money out on the 4 biggest days · on the main weekday", "Payday concentration", "Payroll signature", "k"],
+  ["paying organisations · also paying a registered TPPP · new payers that left a registered TPPP", "Client overlap and switching", "Same clients as TPPPs", "k"]]},
+
+/* ============ SUPPORT ============ */
+{id: "t_rl", name: "pkg_edge_runlog", cat: "sup", status: "built", writer: "n_edge", verdict: "keep",
+ grain: "one row per month attempt", size: "tiny",
+ why: "A month is ready for notebooks 3–4 only when it has a published row here.",
+ f: [["build_id · month · status · reason · gate result · source fingerprint · totals · minutes", "Run record", "Readiness gate, audit", "k"]]},
+{id: "t_sp", name: "pkg_edge_src_profile", cat: "sup", status: "built", writer: "n_edge", verdict: "keep",
+ grain: "month × category", size: "tiny",
+ why: "Source profile for the completeness gate and the re-check of late or restated data.",
+ f: [["n_rows · amount · n_days · max_dt · max_load_ts", "Source totals per month × category", "Gate, re-check", "k"]]},
+{id: "t_cmd", name: "pkg_cpty_metrics_dictionary", cat: "sup", status: "built", writer: "n_cpm", verdict: "merge", into: "x_dict",
+ grain: "one row per column", size: "tiny",
+ why: "Definitions of pkg_cpty_metrics_monthly columns.",
+ f: [["column · family · scope · type · definition · empty-value rule", "", "Self-explanatory tables", "k"]]},
+{id: "t_dc4", name: "pkg_cust_metrics_dictionary_v4", cat: "sup", status: "built", writer: "n_cum", verdict: "merge", into: "x_dict",
+ grain: "one row per column (three _v4 tables)", size: "tiny",
+ why: "Definitions of the customer metrics, pair and bank tables.",
+ f: [["column · definition · type · empty-value rule · since · v3_change", "", "", "k"]]},
+{id: "t_rdi", name: "pkg_cust_reg_dictionary", cat: "sup", status: "built", writer: "n_per", verdict: "merge", into: "x_dict",
+ grain: "one row per column", size: "tiny",
+ why: "Definitions of the periodicity tables.",
+ f: [["table · column · definition", "", "", "k"]]},
+
+/* ============ WORKING STATE ============ */
+{id: "w_cpst", name: "_pkg_cpty_metrics_state · _tmp_pkg_cpty_metrics", cat: "wk", kind: "state", status: "state", writer: "n_cpm", verdict: "keep",
+ grain: "per configuration signature", size: "0.31 TB counted before clean-up",
+ why: "Resume state of counterparty metrics. Only the current signature (c6405f6803) is needed; older signatures are on the agreed clean-up list.", f: []},
+{id: "w_churn", name: "pkg_cust_churn_state_v4", cat: "wk", kind: "state", status: "state", writer: "n_cum", verdict: "keep",
+ grain: "kind = cpty | fi, latest 2 months", size: "~11 GB per kept month (1.16 TB counted with the old kind=reg)",
+ why: "12-bit presence masks for churn; each month needs the previous one. kind=reg (old v4.0 periodicity state) is on the clean-up list.", f: []},
+{id: "w_regst", name: "_state_pkg_cust_reg · _work_pkg_cust_reg", cat: "wk", kind: "state", status: "state", writer: "n_per", verdict: "slim",
+ grain: "stream state per kept month; work checkpoint while a month builds", size: "~37 GB per kept month + ~66 GB work (before copies)",
+ why: "Periodicity resume state. Ideas pinned: prune long-silent irregular streams, derive the business-day index, drop raw_id; KEEP_STATES = 1.", f: []},
+{id: "w_tmst", name: "_pkg_tm_staging", cat: "wk", kind: "state", status: "state", writer: "n_tm", verdict: "slim",
+ grain: "cust_fact_month · prod_first_seen", size: "",
+ why: "cust_fact_month is a staged copy of source data: delete after each build. prod_first_seen is state for the next month: keep.", f: []},
+{id: "w_m5", name: "_tmp_pkg_attr_m5_cache", cat: "wk", kind: "state", status: "state", writer: "n_m5", verdict: "drop",
+ grain: "base / nxa / intp × month", size: "not measured",
+ why: "Model-5 cache; m5 is retired.", f: []},
+{id: "w_churn23", name: "pkg_cust_churn_state (v2) · _v3", cat: "wk", kind: "state", status: "state", writer: "n_cu2", verdict: "drop",
+ grain: "", size: "on the agreed clean-up list",
+ why: "Only needed to build more v2 / v3 months. Already on the 2026-11-10 clean-up list.", f: []},
+
+/* ============ LEGACY ============ */
+{id: "l_mt2", name: "pkg_cust_metrics_monthly", cat: "leg", status: "legacy", writer: "n_cu2", verdict: "retire", ver: "v2",
+ grain: "mdm_id × month", range: "2024-01 → 2026-08", size: "0.16 TB counted",
+ why: "Customer metrics v2. Still read by the client insight app (attrition model bundle) and the fraud notebook.", f: []},
+{id: "l_pr2", name: "pkg_cust_pair_month", cat: "leg", status: "legacy", writer: "n_cu2", verdict: "retire", ver: "v2",
+ grain: "customer × dir × scope × counterparty (ent_l1)", size: "0.25 TB counted",
+ why: "v2 pairs. Read by the fraud notebook (round-trip, family flows); maybe the insight app's network view.", f: []},
+{id: "l_dc2", name: "pkg_cust_metrics_dictionary", cat: "leg", status: "legacy", writer: "n_cu2", verdict: "retire", ver: "v2",
+ grain: "one row per column", size: "tiny", why: "v2 dictionary.", f: []},
+{id: "l_mt3", name: "pkg_cust_metrics_monthly_v3", cat: "leg", status: "legacy", writer: "n_cu3", verdict: "retire", ver: "v3",
+ grain: "mdm_id × month", range: "2024-01 → 2026-08", size: "~67 GB (≈0.2 TB counted)",
+ why: "Same columns as v4, older pipeline. Read by attrition m4 (MET_TABLE), the TPPP notebook and the m5 feature notebook.", f: []},
+{id: "l_pr3", name: "pkg_cust_pair_month_v3", cat: "leg", status: "legacy", writer: "n_cu3", verdict: "retire", ver: "v3",
+ grain: "customer × dir × scope × counterparty (ent_l2)", size: "0.26 TB counted",
+ why: "Same definition as v4. Read by Prospect Finder, the TPPP app, the TPPP notebooks and the m5 notebooks.", f: []},
+{id: "l_fi3", name: "pkg_cust_fi_month", cat: "leg", status: "legacy", writer: "n_cu3", verdict: "drop", ver: "v3",
+ grain: "TM customer × dir × bank", size: "~6 GB",
+ why: "v3 customer × bank table (no suffix). Only m5 read it.", f: []},
+{id: "l_dc3", name: "pkg_cust_metrics_dictionary_v3", cat: "leg", status: "legacy", writer: "n_cu3", verdict: "retire", ver: "v3",
+ grain: "one row per column", size: "tiny", why: "Read by m4 (DICT_TABLE) and the TPPP notebook.", f: []},
+{id: "l_map1", name: "pkg_cpty_entity_map", cat: "leg", status: "legacy", writer: "n_bf", verdict: "drop", ver: "v1",
+ grain: "one row per cpty_id", size: "~250M rows",
+ why: "Entity map v1 (ent_l0 / ent_l1 / ent_l2 with the old business-name rule). No longer updated; only v2 customer metrics used it.", f: []}
+];
+
+// Catalog-only legacy (not in the graph): your own older tables
+const OTHER_LEGACY = [
+  {name: "cust_c2c_metrics · cust_c2c_roles", db: DB, note: "Customer-to-customer node metrics and role labels from the GPU pipeline (summer 2026, Neo4j C2C snapshots). Superseded by the edge-based tables; confirm in the inventory CSV whether they still exist, then archive or drop.", verdict: "decide"},
+  {name: "tmp_risk_baselined", db: DB, note: "Your own table from February 2026 (0.13 TB counted on 2026-11-10).", verdict: "decide"},
+  {name: "vector_* tables (Feb 2026)", db: DB, note: "Your own VECTOR-era tables (~0.15 TB counted together).", verdict: "decide"},
+  {name: "_tmp_pkg_cust_metrics_v4/_migrate_v40_backup", db: DB, note: "Marker backup from the v4.0 → v4.1 migration. Drop once v4.1 has built a new month cleanly.", verdict: "drop"}
+];
+
+// The proposed shared dictionary (target-only node for the proposal tab)
+const TARGET_EXTRA = {
+  x_dict: {name: "pkg_dictionary", note: "One dictionary for every PKG table: table_name, column, family, type, definition, empty-value rule, since. TM and deposit dictionaries (CSV today) can go in too."}
+};
+
+/* =====================================================================
+   Proposal: recommendations, phases, notebook changes, decisions
+   ===================================================================== */
+const RECS = [
+  {id: "R1", phase: "A", title: "Move every reader to the _v4 tables, then drop v2 and v3",
+   what: "Customer metrics now exist three times (v2, v3, v4) while nothing reads the v4 metrics table yet. Point attrition m4, the insight app, the fraud notebook, the TPPP notebooks and both prospect apps at _v4, then drop the 7 v2/v3 tables.",
+   why: "Biggest clean win: about 0.9 TB counted at 3 copies (~0.6 TB at 2), 7 fewer tables, one version of the truth.",
+   tables: ["l_mt2", "l_pr2", "l_dc2", "l_mt3", "l_pr3", "l_fi3", "l_dc3"],
+   nbs: ["n_m4", "a_ins", "n_fr", "n_tp", "n_tpe", "a_pf", "a_tp"],
+   caveat: "v4 is not bit-identical to v3 (refreshed edges, reference fixes): rerun m4 on v4 as was done for v3 and compare before the app switches. The insight app needs the m4 bundle retrained on v4 (it still scores v2 features)."},
+  {id: "R2", phase: "A", title: "Drop what nothing reads",
+   what: "Entity map v1, the m5 feature table and cache, the v4.0 migration backup, older TPPP score generations (keep only the latest).",
+   why: "No reader left; small to medium space, fewer names to explain.",
+   tables: ["l_map1", "t_acf", "w_m5"], nbs: ["n_acf", "n_m5", "n_tp"],
+   caveat: "Confirm each name with the inventory CSV and a grep of repos/ and the app folders before adding it to DROP_TABLES."},
+  {id: "R3", phase: "A", title: "Write 2 copies from every notebook",
+   what: "Add spark.hadoop.dfs.replication = 2 to the session config of every notebook that writes to cdi_tm (only periodicity has it today).",
+   why: "Otherwise every build writes 3 copies and the clean-up §4 has to be rerun after each build.",
+   tables: [], nbs: ["n_edge", "n_ref", "n_cpm", "n_cum", "n_tm", "n_dep", "n_fr", "n_tp", "n_tpe"], caveat: ""},
+  {id: "R4", phase: "B", title: "One counterparty-id table: fold pkg_cpty_dim into pkg_cpty_entity_map_v2",
+   what: "Both are one row per cpty_id (~253M), built by the same notebook and joined together by every reader. Move the useful pkg_cpty_dim columns into the map; drop typer-v1 flags (is_business, name_is_fi, is_placeholder), the duplicate name_key and ent_l0 (= cpty_id).",
+   why: "One fewer 253M-row table, no duplicated keys, one place to look up a counterparty id.",
+   tables: ["t_cdim", "t_map"], nbs: ["n_ref", "n_cum", "n_fr"],
+   caveat: "Changing a reference table rebuilds counterparty metrics, customer metrics and periodicity from 2024-01: batch it with the next full rebuild (periodicity v1.2, open-problem fixes)."},
+  {id: "R5", phase: "B", title: "Stop copying dimension columns into monthly tables; serve them through views",
+   what: "Customer metrics carries 12 identity columns from pkg_cust_dim on every row; the pair table carries o_is_tm / o_party_type / o_naics2; counterparty metrics repeats ent_name / name_class. Keep only the keys (mdm_id + customer_pwr_id; ent_id) and add views pkg_cust_metrics_v and pkg_cpty_metrics_v that join the dims.",
+   why: "These are current-state values copied into every month, so history already shows today's attributes. A view keeps the tables self-explanatory for readers without storing the copies.",
+   tables: ["t_mt4", "t_pr4", "t_cmm"], nbs: ["n_cum", "n_cpm", "a_pf", "a_tp", "a_ins"],
+   caveat: "Reverses the Sept 2026 rule that metric tables carry ids, name and NAICS (the view satisfies its purpose). Views must be tested in Impala; if Impala can't read one, keep that table's identity columns."},
+  {id: "R6", phase: "B", title: "Remove columns that repeat or are superseded",
+   what: "Counterparty metrics: deg_x_median, top_cust_name, naics2_top_desc. Customer metrics: n_hub_t1 / hub_t1_share. Pair: o_biz. Periodicity streams: exp_med / exp_med3 / exp_mean / exp_last, p_continue, next_lo_dt / next_hi_dt. TM: inv_bal, avg_bal, n_fact_rows; products: n_rows.",
+   why: "Each is a lookup, a constant restatement, a superseded definition or an analysis-only column (field-level reasons in the catalog).",
+   tables: ["t_cmm", "t_mt4", "t_pr4", "t_rs", "t_tm", "t_tmp"], nbs: ["n_cpm", "n_cum", "n_per", "n_tm"],
+   caveat: "m4 auto-discovers metric columns: dropping any changes its features, so do it together with an m4 retrain. One-formula ratios are marked 'derive' and are optional."},
+  {id: "R7", phase: "B", title: "Replace pkg_cust_reg_month with a view",
+   what: "Every column is a sum over pkg_cust_reg_stream by cadence; 'irregular' = pkg_cust_reg_total.amt_all minus the regular part.",
+   why: "One fewer periodicity table, no second copy of the same sums.",
+   tables: ["t_rmo"], nbs: ["n_per"], caveat: "Check the view's totals against the table for one month before dropping."},
+  {id: "R8", phase: "B", title: "One dictionary table",
+   what: "pkg_dictionary (table_name, column, family, type, definition, empty-value rule, since) replaces the three dictionaries; the TM and deposit dictionaries (CSV today) go in too.",
+   why: "3 tables → 1, and every table becomes self-explanatory the same way.",
+   tables: ["t_cmd", "t_dc4", "t_rdi"], nbs: ["n_cpm", "n_cum", "n_per", "n_tm", "n_dep", "n_m4", "n_tp"], caveat: "m4 and the TPPP notebook read the dictionary for labels: filter on table_name."},
+  {id: "R9", phase: "B", title: "Measure, then decide the scope of the pair and stream tables",
+   what: "pkg_cust_pair_month_v4 and pkg_cust_reg_stream hold every customer (~8M a month, mostly people). If people outside TM are most of the rows, keep those two tables for TM customers and organisations only; customer metrics and the reg_total table stay for everyone.",
+   why: "The stream table is the largest in cdi_tm (1.26 TB counted on 2026-11-10). The graph is ~82% individuals, so this could be the biggest single saving.",
+   tables: ["t_pr4", "t_rs"], nbs: ["n_cum", "n_per"],
+   caveat: "Bank-level liquidity forecasts use all customers' flows: they can come from reg_total, not streams. Run the share query first (below).",
+   code: "pm = spark.table('bdahd01p_dlcdi1_cdi_tm.pkg_cust_pair_month_v4').where(\"month = '2026-10'\")\ncd = spark.table('bdahd01p_dlcdi1_cdi_tm.pkg_cust_dim').select(F.col('mdm_id').alias('cust'), 'is_tm', 'party_type')\npm.join(cd, 'cust', 'left').groupBy('is_tm', 'party_type').agg(F.count('*').alias('rows'), F.sum('amount').alias('usd')).toPandas()"},
+  {id: "R10", phase: "B", title: "Optional: one bank lookup",
+   what: "pkg_fi_routing + pkg_fi_name_map → pkg_fi_canonical (key_type = routing | name).",
+   why: "One fewer table; both are tiny, so only tidiness.", tables: ["t_fir", "t_fin"], nbs: ["n_ref", "n_cpm", "n_cum", "a_pf", "a_tp"], caveat: ""},
+  {id: "R11", phase: "C", title: "TM v4 as agreed",
+   what: "Drop inv_bal / avg_bal / n_fact_rows; fold the cash and channel columns from cdm_tm_cor_trans_agg_v (only what PKG doesn't already hold); RM-change flags; delete _pkg_tm_staging/cust_fact_month after each build.",
+   why: "Balances live in one place (deposits); cash gets no separate table.", tables: ["t_tm", "t_tmp", "w_tmst"], nbs: ["n_tm"], caveat: ""},
+  {id: "R12", phase: "C", title: "Rebase attrition and fraud on pkg_dep_cust_month, then drop pkg_attr_*",
+   what: "Rebuild m4's labels (live, money still here, exits) from pkg_dep_cust_month; point the fraud pass-through balance at it; then drop pkg_attr_acct_month / _cust_month / _cust_dim.",
+   why: "lap_dsi and deposit_master would otherwise be two balance sources with two answers; three attrition-only tables go.",
+   tables: ["t_aam", "t_acm", "t_acd", "t_dm"], nbs: ["n_n1", "n_m4", "n_fr", "n_dep"],
+   caveat: "Validate that exits and live months agree closely with the lap_dsi labels before switching."},
+  {id: "R13", phase: "C", title: "Trim the deposit table before its first run",
+   what: "Keep bal_{family}_eom for every family; keep _mean only for families a use case needs; decide dep_bal_first. Leave WRITE_DAILY off until an event study needs the daily table.",
+   why: "Cheapest moment to drop columns is before 46 months are written.", tables: ["t_dm", "t_dd2"], nbs: ["n_dep"], caveat: ""},
+  {id: "R14", phase: "C", title: "Views for the app",
+   what: "pkg_cust_month_v (agreed: TM + deposits on power id × month) plus the views from R5.",
+   why: "Apps read one place, nothing stored twice.", tables: ["t_tm", "t_dm", "t_mt4", "t_cmm"], nbs: ["a_ins", "a_pf", "a_tp"], caveat: "Test each view in Impala."}
+];
+
+const PHASES = {
+  A: {l: "Now · no rebuild", d: "Switch readers, drop dead tables, 2 copies on every write."},
+  B: {l: "With the next full rebuild", d: "Reference / metrics / periodicity changes. Any reference change rebuilds notebooks 3–5 from 2024-01 anyway, so batch these with periodicity v1.2."},
+  C: {l: "Bank data", d: "TM v4, first deposit run, attrition labels on deposits."}
+};
+
+// Notebook changes: id → list of {p: phase, t: text, r: rec ids}
+const NB_CHANGES = {
+  n_edge: [{p: "A", t: "Session: spark.hadoop.dfs.replication = 2.", r: ["R3"]},
+           {p: "B", t: "Optional: drop amt_min / amt_max from pkg_edge_monthly and acct / amount from pkg_dedup_5c6c if nothing reads them.", r: []}],
+  n_ref: [{p: "A", t: "Session: 2 copies.", r: ["R3"]},
+          {p: "B", t: "Fold pkg_cpty_dim columns into pkg_cpty_entity_map_v2; drop ent_l0, is_business, name_is_fi, is_placeholder, duplicate name_key; stop writing pkg_cpty_dim.", r: ["R4"]},
+          {p: "B", t: "Optional: write one pkg_fi_canonical instead of two FI lookups.", r: ["R10"]},
+          {p: "B", t: "Write its dictionary rows to pkg_dictionary.", r: ["R8"]}],
+  n_cpm: [{p: "A", t: "Session: 2 copies.", r: ["R3"]},
+          {p: "B", t: "Drop deg_x_median, top_cust_name_*, naics2_top_desc_*; stop repeating ent_name / name_class (view pkg_cpty_metrics_v).", r: ["R5", "R6"]},
+          {p: "B", t: "Read the merged map; dictionary → pkg_dictionary.", r: ["R4", "R8"]}],
+  n_cum: [{p: "A", t: "Session: 2 copies.", r: ["R3"]},
+          {p: "B", t: "Identity columns → view pkg_cust_metrics_v (keep mdm_id, customer_pwr_id); drop n_hub_t1 / hub_t1_share.", r: ["R5", "R6"]},
+          {p: "B", t: "Pair table: drop o_biz, o_is_tm, o_party_type, o_naics2; scope per R9.", r: ["R5", "R6", "R9"]},
+          {p: "B", t: "Read the merged map instead of map + pkg_cpty_dim; dictionary → pkg_dictionary.", r: ["R4", "R8"]}],
+  n_per: [{p: "B", t: "In v1.2 (needs a full rebuild anyway): drop exp_med / exp_med3 / exp_mean / exp_last once the predictor rule is settled, next_lo_dt / next_hi_dt; p_continue already goes.", r: ["R6"]},
+          {p: "B", t: "Stop writing pkg_cust_reg_month (view); dictionary → pkg_dictionary; stream scope per R9.", r: ["R7", "R8", "R9"]},
+          {p: "B", t: "State: KEEP_STATES = 1, drop raw_id, derive the business-day index, prune long-silent irregular streams (pinned).", r: []}],
+  n_tm: [{p: "A", t: "Session: 2 copies; delete _pkg_tm_staging/cust_fact_month after each build.", r: ["R3", "R11"]},
+         {p: "C", t: "v4: drop inv_bal, avg_bal, n_fact_rows; products: drop n_rows; fold cash & channel columns; RM-change flags; dictionary → pkg_dictionary.", r: ["R6", "R11", "R8"]}],
+  n_dep: [{p: "C", t: "Before the first real run: keep _eom for every family, _mean only where needed, decide dep_bal_first; WRITE_DAILY stays off. 2 copies.", r: ["R13", "R3"]}],
+  n_n1: [{p: "C", t: "Replace with a label step on pkg_dep_cust_month (live, money still here, exits); then stop writing pkg_attr_*.", r: ["R12"]}],
+  n_m4: [{p: "A", t: "MET_TABLE / DICT_TABLE → _v4, new OUT_DIR (…/m4_v4); compare with m4_v3.", r: ["R1"]},
+         {p: "C", t: "Labels from pkg_dep_cust_month; retrain with any column changes from R5 / R6.", r: ["R12", "R6"]}],
+  n_acf: [{p: "A", t: "Retire; drop pkg_attr_cpty_features_monthly.", r: ["R2"]}],
+  n_m5: [{p: "A", t: "Retire; drop _tmp_pkg_attr_m5_cache.", r: ["R2"]}],
+  n_fr: [{p: "A", t: "MET_TABLE / PAIR_TABLE v2 → _v4 (pair v4 is at ent_l2, v2 was ent_l1: check round-trip results); 2 copies.", r: ["R1", "R3"]},
+         {p: "B", t: "CPTY_DIM → merged map.", r: ["R4"]},
+         {p: "C", t: "DEP_TABLE lap_dsi → pkg_dep_cust_month.", r: ["R12"]}],
+  n_tp: [{p: "A", t: "T_CUST_MET / T_CUST_DICT / T_PAIR v3 → v4; write unversioned table names; drop older generations.", r: ["R1", "R2"]}],
+  n_tpe: [{p: "A", t: "Pair v3 → v4; rebuild its months; 2 copies.", r: ["R1", "R3"]}],
+  n_cu3: [{p: "A", t: "Archive the notebook once its tables are dropped.", r: ["R1"]}],
+  n_cu2: [{p: "A", t: "Archive the notebook once its tables are dropped.", r: ["R1"]}],
+  n_bf: [{p: "A", t: "Archive (replaced by pkg_edges_refresh; map v1 dropped).", r: ["R2"]}],
+  a_ins: [{p: "A", t: "Metrics table v2 → v4 with the m4 bundle retrained on v4; grep for pkg_cust_pair_month.", r: ["R1"]},
+          {p: "C", t: "Read pkg_cust_month_v / pkg_cust_metrics_v.", r: ["R14"]}],
+  a_pf: [{p: "A", t: "prospect_core.py: pkg_cust_pair_month_v3 → _v4 (copy the change into the TPPP app).", r: ["R1"]},
+         {p: "B", t: "ent_name / name_class from the view; FI lookup if merged.", r: ["R5", "R10"]}],
+  a_tp: [{p: "A", t: "Same prospect_core.py change; tppp_core.py if it names v3.", r: ["R1"]},
+         {p: "B", t: "As Prospect Finder.", r: ["R5", "R10"]}]
+};
+
+const DECISIONS = [
+  {q: "Identity columns out of the metrics tables, served by views (R5)?", d: "Changes the Sept 2026 convention that metric tables carry ids, name and NAICS; the view keeps reading self-explanatory. My recommendation: yes."},
+  {q: "Scope of pkg_cust_pair_month_v4 and pkg_cust_reg_stream: all customers, or TM customers + organisations (R9)?", d: "Run the share query first; decide on the numbers."},
+  {q: "Fold pkg_cpty_dim into pkg_cpty_entity_map_v2 and keep the map's name (R4)?", d: "Keeping the name means readers of the map change nothing; only pkg_cpty_dim readers move."},
+  {q: "Replace pkg_cust_reg_month with a view (R7)?", d: "Yes unless something needs it fast in Impala."},
+  {q: "Merge the two FI lookups (R10)?", d: "Optional; tidiness only."},
+  {q: "Your older tables: tmp_risk_baselined, vector_*, cust_c2c_metrics / cust_c2c_roles?", d: "Keep, archive or drop."},
+  {q: "pkg_dep_cust_daily: build only when an event study needs it?", d: "It's off in the delivered notebook; ~1B rows from 2023."}
+];
+
+const GREP = "cd ~/repos && for t in pkg_cust_metrics_monthly pkg_cust_pair_month pkg_cust_metrics_dictionary pkg_cust_metrics_monthly_v3 pkg_cust_pair_month_v3 pkg_cust_fi_month pkg_cust_metrics_dictionary_v3 pkg_cpty_entity_map pkg_cpty_dim pkg_attr_cpty_features_monthly; do echo \"== $t\"; grep -rlwE \"$t\" --include=*.py --include=*.ipynb . | head; done";
+
+/* =====================================================================
+   HELPERS
+   ===================================================================== */
+const $ = id => document.getElementById(id);
+const SVGNS = "http://www.w3.org/2000/svg";
+const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;"}[c]));
+const mk = (tag, attrs, parent) => { const e = document.createElementNS(SVGNS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (parent) parent.appendChild(e); return e; };
+const chip = (o, txt) => `<span class="sc" style="background:${o.bg};color:${o.c}">${esc(txt || o.l)}</span>`;
+const PHC = {A: "#0f766e", B: "#2453c7", C: "#b45309"};
+const tip = $("tip");
+function moveTip(ev) {
+  const r = tip.getBoundingClientRect();
+  let x = ev.clientX + 14, y = ev.clientY + 14;
+  if (x + r.width > innerWidth - 8) x = ev.clientX - r.width - 14;
+  if (y + r.height > innerHeight - 8) y = ev.clientY - r.height - 14;
+  tip.style.left = x + "px"; tip.style.top = y + "px";
+}
+const hideTip = () => { tip.hidden = true; };
+
+/* =====================================================================
+   REGISTRY
+   ===================================================================== */
+const NODES = [], N = {};
+function add(n) { n.idx = NODES.length; NODES.push(n); N[n.id] = n; }
+SOURCES.forEach(s => add({id: s.id, kind: "src", name: s.name, cat: "src", o: s}));
+NOTEBOOKS.forEach(n => add({id: n.id, kind: "nb", name: n.name.replace(/ \(.*\)$/, ""), cat: "nb", o: n,
+  legacy: n.role === "legacy" || n.status === "retired", uc: n.role === "usecase"}));
+TABLES.forEach(t => add({id: t.id, kind: t.kind === "state" ? "state" : "tbl", name: t.name, cat: t.cat, o: t,
+  legacy: t.cat === "leg" || (t.cat === "wk" && ["n_m5", "n_cu2"].includes(t.writer)), uc: t.cat === "uc"}));
+APPS.forEach(a => add({id: a.id, kind: "app", name: a.name, cat: "app", o: a, uc: true}));
+
+const LINKS = [];
+NOTEBOOKS.forEach(n => {
+  n.reads.forEach(r => LINKS.push({s: r, t: n.id, ty: "r"}));
+  n.writes.forEach(w => LINKS.push({s: n.id, t: w, ty: "w"}));
+  (n.feeds || []).forEach(a => LINKS.push({s: n.id, t: a, ty: "f"}));
+});
+APPS.forEach(a => a.reads.forEach(r => LINKS.push({s: r, t: a.id, ty: "r"})));
+LINKS.forEach(e => { if (!N[e.s] || !N[e.t]) console.error("Unknown node in link", e); });
+const PRED = {}, SUCC = {};
+NODES.forEach(n => { PRED[n.id] = []; SUCC[n.id] = []; });
+LINKS.forEach(e => { if (N[e.s] && N[e.t]) { PRED[e.t].push(e); SUCC[e.s].push(e); } });
+const T = {}; TABLES.forEach(t => T[t.id] = t);
+const NB = {}; NOTEBOOKS.forEach(n => NB[n.id] = n);
+const AP = {}; APPS.forEach(a => AP[a.id] = a);
+const readersOf = id => SUCC[id].map(e => e.t);
+const writerOf = id => PRED[id].filter(e => e.ty === "w").map(e => e.s);
+const recsFor = id => RECS.filter(r => r.tables.includes(id) || r.nbs.includes(id));
+
+function nodeColor(n, mode) {
+  if (n.kind === "tbl" || n.kind === "state") return mode === "verdict" ? TV[n.o.verdict].c : CATS[n.cat].c;
+  if (n.kind === "src") return CATS.src.c;
+  if (n.kind === "nb") return n.legacy ? "#78716c" : n.uc ? "#b0245f" : "#123a63";
+  return "#64748b";
+}
+function badge(n) {
+  if (n.kind === "nb") return n.o.tag;
+  if (n.kind === "src") return "src";
+  if (n.kind === "app") return "app";
+  if (n.kind === "state") return "dir";
+  return ({tx: "TX", cps: "CS", fi: "FI", cpd: "CD", cs: "C", cdp: "CP", cdb: "CB", uc: "UC", sup: "SU", leg: n.o.ver || "old"})[n.cat] || "";
+}
+
+/* =====================================================================
+   GRAPH
+   ===================================================================== */
+const svg = $("svg"), panel = $("panel");
+const W = 216, H = 42, PITCH = 270;
+const st = {sel: null, hover: null, focus: "all", q: "", iso: false, leg: true, wk: false, app: true, color: "cat"};
+let VN = [], VE = [], VS = new Set(), NCOL = 1, BOT = 0, BB = null, vb = {x: 0, y: 0, w: 1, h: 1};
+let gEdges, gNodes;
+let drag = null; const ptrs = new Map();
+
+function walk(starts, dir) {
+  const seen = new Set(), stack = [...starts];
+  while (stack.length) {
+    const u = stack.pop();
+    for (const e of (dir === "up" ? PRED[u] : SUCC[u])) {
+      const v = dir === "up" ? e.s : e.t;
+      if (!VS.has(v) && VS.size) continue;
+      if (!seen.has(v)) { seen.add(v); stack.push(v); }
+    }
+  }
+  return seen;
+}
+function baseVisible(n) {
+  if (n.legacy && !st.leg) return false;
+  if (n.kind === "state" && !st.wk) return false;
+  if (n.uc && !st.app) return false;
+  return true;
+}
+function computeVisible() {
+  let ids = NODES.filter(baseVisible).map(n => n.id);
+  VS = new Set(ids);
+  if (st.iso && st.sel && VS.has(st.sel)) {
+    const up = walk([st.sel], "up"), dn = walk([st.sel], "down");
+    ids = ids.filter(x => x === st.sel || up.has(x) || dn.has(x));
+    VS = new Set(ids);
+  }
+  // drop orphans (sources or tables with no visible link) except the selection
+  VN = NODES.filter(n => VS.has(n.id));
+  VE = LINKS.filter(e => VS.has(e.s) && VS.has(e.t));
+  const linked = new Set(); VE.forEach(e => { linked.add(e.s); linked.add(e.t); });
+  VN = VN.filter(n => linked.has(n.id) || n.id === st.sel);
+  VS = new Set(VN.map(n => n.id));
+}
+function columns() {
+  const preds = {}, succ = {};
+  VN.forEach(n => { preds[n.id] = []; succ[n.id] = []; });
+  VE.forEach(e => { preds[e.t].push(e.s); succ[e.s].push(e.t); });
+  const col = {};
+  const f = id => { if (col[id] != null) return col[id]; col[id] = 0; let c = 0; preds[id].forEach(p => c = Math.max(c, f(p) + 1)); return col[id] = c; };
+  VN.forEach(n => f(n.id));
+  VN.forEach(n => { if (n.kind === "src" && succ[n.id].length) col[n.id] = Math.max(0, Math.min(...succ[n.id].map(x => col[x])) - 1); });
+  // tables sit right after their writer; readers can be further right
+  const used = [...new Set(Object.values(col))].sort((a, b) => a - b), re = {};
+  used.forEach((c, i) => re[c] = i);
+  for (const k in col) col[k] = re[col[k]];
+  return col;
+}
+function layout() {
+  const col = columns();
+  VN.forEach(n => n.col = col[n.id]);
+  NCOL = Math.max(0, ...VN.map(n => n.col)) + 1;
+  const layers = Array.from({length: NCOL}, () => []);
+  const make = o => { layers[o.col].push(o); return o; };
+  const link = (a, b, w) => { a.succs.push({el: b, w}); b.preds.push({el: a, w}); };
+  const order = n => (CAT_ORDER.indexOf(n.cat) + 1 || 20) * 1000 + n.idx;
+  VN.slice().sort((a, b) => order(a) - order(b)).forEach(n => { n.el = make({real: true, col: n.col, h: H, preds: [], succs: [], node: n}); });
+  VE.forEach(e => {
+    const a = N[e.s].el, b = N[e.t].el, w = e.ty === "w" ? 2 : 1;
+    e.chain = [a]; let prev = a;
+    for (let c = a.col + 1; c < b.col; c++) { const dm = make({real: false, col: c, h: 0, preds: [], succs: []}); link(prev, dm, w); e.chain.push(dm); prev = dm; }
+    link(prev, b, w); e.chain.push(b);
+  });
+  const setPos = () => layers.forEach(l => l.forEach((el, i) => el.pos = i));
+  setPos();
+  const crossPair = k => {
+    const segs = [];
+    layers[k].forEach(el => el.succs.forEach(s => segs.push([el.pos, s.el.pos, s.w])));
+    let c = 0;
+    for (let i = 0; i < segs.length; i++) for (let j = i + 1; j < segs.length; j++)
+      if ((segs[i][0] - segs[j][0]) * (segs[i][1] - segs[j][1]) < 0) c += segs[i][2] * segs[j][2];
+    return c;
+  };
+  const cross = () => { let c = 0; for (let k = 0; k < NCOL - 1; k++) c += crossPair(k); return c; };
+  const bary = (el, side) => { const nb = el[side]; if (!nb.length) return el.pos; let s = 0, w = 0; nb.forEach(o => { s += o.el.pos * o.w; w += o.w; }); return s / w; };
+  const sortLayer = (k, side) => { const l = layers[k], b = new Map(l.map(el => [el, bary(el, side)])); l.sort((x, y) => (b.get(x) - b.get(y)) || (x.pos - y.pos)); l.forEach((el, i) => el.pos = i); };
+  let best = cross(), snap = layers.map(l => l.slice());
+  for (let it = 0; it < 36; it++) {
+    if (it % 2 === 0) for (let k = 1; k < NCOL; k++) sortLayer(k, "preds");
+    else for (let k = NCOL - 2; k >= 0; k--) sortLayer(k, "succs");
+    const c = cross(); if (c < best) { best = c; snap = layers.map(l => l.slice()); }
+  }
+  snap.forEach((l, k) => { layers[k] = l; }); setPos();
+  const local = k => (k > 0 ? crossPair(k - 1) : 0) + (k < NCOL - 1 ? crossPair(k) : 0);
+  for (let pass = 0; pass < 3; pass++) {
+    let improved = false;
+    for (let k = 0; k < NCOL; k++) {
+      const l = layers[k];
+      for (let i = 0; i < l.length - 1; i++) {
+        const before = local(k);
+        [l[i], l[i + 1]] = [l[i + 1], l[i]]; l[i].pos = i; l[i + 1].pos = i + 1;
+        if (local(k) < before) improved = true; else { [l[i], l[i + 1]] = [l[i + 1], l[i]]; l[i].pos = i; l[i + 1].pos = i + 1; }
+      }
+    }
+    if (!improved) break;
+  }
+  const sep = (a, b) => a.h / 2 + b.h / 2 + (a.real && b.real ? 14 : (a.real || b.real) ? 9 : 5);
+  const pava = (t, w) => {
+    const bl = [];
+    for (let i = 0; i < t.length; i++) {
+      bl.push({v: t[i], w: w[i], n: 1});
+      while (bl.length > 1 && bl[bl.length - 2].v > bl[bl.length - 1].v) { const b = bl.pop(), a = bl.pop(), ww = a.w + b.w; bl.push({v: (a.v * a.w + b.v * b.w) / ww, w: ww, n: a.n + b.n}); }
+    }
+    const out = []; bl.forEach(b => { for (let i = 0; i < b.n; i++) out.push(b.v); }); return out;
+  };
+  layers.forEach(l => { let y = 0; l.forEach((el, i) => { if (i) y += sep(l[i - 1], el); el.y = y; }); l.forEach(el => el.y -= y / 2); });
+  for (let it = 0; it < 80; it++) {
+    const ks = [...layers.keys()]; if (it % 2) ks.reverse();
+    for (const k of ks) {
+      const l = layers[k]; if (!l.length) continue;
+      const Sx = [0]; for (let i = 1; i < l.length; i++) Sx[i] = Sx[i - 1] + sep(l[i - 1], l[i]);
+      const t = [], w = [];
+      l.forEach((el, i) => {
+        const nb = el.preds.concat(el.succs); let d = el.y;
+        if (nb.length) { let s = 0, ww = 0; nb.forEach(o => { s += o.el.y * o.w; ww += o.w; }); d = s / ww; }
+        t.push(d - Sx[i]); w.push(el.real ? 1 : 0.5);
+      });
+      const z = pava(t, w); l.forEach((el, i) => el.y = z[i] + Sx[i]);
+    }
+  }
+  let lo = Infinity, hi = -Infinity;
+  layers.forEach(l => l.forEach(el => { lo = Math.min(lo, el.y - el.h / 2); hi = Math.max(hi, el.y + el.h / 2); }));
+  if (!isFinite(lo)) { lo = 0; hi = H; }
+  layers.forEach(l => l.forEach(el => { el.y -= lo; el.x = el.col * PITCH; }));
+  BOT = hi - lo;
+  VN.forEach(n => { n.x = n.el.x; n.y = n.el.y; });
+  VN.forEach(n => {
+    const ins = VE.filter(e => e.t === n.id).sort((a, b) => a.chain[a.chain.length - 2].y - b.chain[b.chain.length - 2].y);
+    const outs = VE.filter(e => e.s === n.id).sort((a, b) => a.chain[1].y - b.chain[1].y);
+    const spread = (list, key) => { const k = list.length, step = k > 1 ? Math.min(6, (H - 10) / (k - 1)) : 0; list.forEach((e, i) => e[key] = n.y + (i - (k - 1) / 2) * step); };
+    spread(ins, "y1"); spread(outs, "y0");
+  });
+}
+function edgePath(e) {
+  const ch = e.chain, a = ch[0], b = ch[ch.length - 1];
+  let cx = a.x + W / 2, cy = e.y0, d = `M${cx},${cy}`;
+  const curve = (nx, ny) => { const dx = (nx - cx) * 0.5; d += ` C${cx + dx},${cy} ${nx - dx},${ny} ${nx},${ny}`; cx = nx; cy = ny; };
+  for (let i = 1; i < ch.length - 1; i++) { const dm = ch[i]; curve(dm.x - W / 2, dm.y); d += ` L${dm.x + W / 2},${dm.y}`; cx = dm.x + W / 2; }
+  curve(b.x - W / 2 - 1, e.y1);
+  return d;
+}
+function colHead(c) {
+  const inCol = VN.filter(n => n.col === c);
+  const k = new Set(inCol.map(n => n.kind === "state" ? "tbl" : n.kind));
+  let t;
+  if (k.size === 1 && k.has("src")) t = "Sources";
+  else if ([...k].every(x => x === "nb" || x === "app")) t = k.has("app") && !k.has("nb") ? "Apps" : k.has("app") ? "Notebooks & apps" : "Notebooks";
+  else if ([...k].every(x => x === "tbl" || x === "src")) t = k.has("src") ? "Sources & tables" : "Tables";
+  else t = "Mixed";
+  return {t, s: `${inCol.length} box${inCol.length === 1 ? "" : "es"}`};
+}
+function render() {
+  svg.innerHTML = "";
+  const defs = mk("defs", {}, svg);
+  for (const [k, c] of Object.entries({def: "#a3adbc", lg: "#cfc8c1", up: "#123a63", down: "#e0661b", fade: "#e8ebef"})) {
+    const m = mk("marker", {id: "m-" + k, viewBox: "0 0 10 10", refX: 9, refY: 5, markerWidth: 7, markerHeight: 7, markerUnits: "userSpaceOnUse", orient: "auto"}, defs);
+    mk("path", {d: "M0,1 L10,5 L0,9 z", fill: c}, m);
+  }
+  const gB = mk("g", {}, svg); gEdges = mk("g", {}, svg); gNodes = mk("g", {}, svg);
+  for (let c = 0; c < NCOL; c++) {
+    const x = c * PITCH, h = colHead(c);
+    mk("rect", {class: "band" + (c % 2 ? " alt" : ""), x: x - W / 2 - 18, y: -62, width: W + 36, height: BOT + 84, rx: 14}, gB);
+    mk("text", {class: "ch-t", x: x - W / 2 - 4, y: -38}, gB).textContent = h.t;
+    mk("text", {class: "ch-s", x: x - W / 2 - 4, y: -22}, gB).textContent = `Step ${c} · ${h.s}`;
+  }
+  VE.forEach(e => {
+    const d = edgePath(e);
+    e.p = mk("path", {d, class: "e"}, gEdges);
+    const hit = mk("path", {d, fill: "none", stroke: "transparent", "stroke-width": 10}, gEdges);
+    hit.addEventListener("pointerenter", ev => { if (drag) return; tip.innerHTML = `<b>${esc(N[e.s].name)}</b> → <b>${esc(N[e.t].name)}</b><br>${e.ty === "w" ? "writes" : e.ty === "f" ? "model bundle" : "read by"}`; tip.hidden = false; moveTip(ev); });
+    hit.addEventListener("pointermove", moveTip); hit.addEventListener("pointerleave", hideTip);
+  });
+  VN.forEach(n => {
+    const g = mk("g", {transform: `translate(${n.x - W / 2},${n.y - H / 2})`, tabindex: 0, role: "button", "aria-label": n.name}, gNodes);
+    g.dataset.id = n.id;
+    mk("rect", {class: "nbox", width: W, height: H, rx: 8}, g);
+    const col = nodeColor(n, st.color);
+    if (n.kind === "tbl" || n.kind === "state") mk("rect", {x: 0, y: 0, width: 5, height: H, rx: 2, fill: col}, g);
+    const bw = Math.max(22, badge(n).length * 6.4 + 8);
+    mk("rect", {x: 10, y: H / 2 - 9, width: bw, height: 18, rx: 5, fill: n.kind === "nb" ? (n.legacy ? "#a8a29e" : n.uc ? "#b0245f" : "#3b82f6") : col, opacity: n.kind === "nb" ? 1 : .95}, g);
+    mk("text", {class: "bt", x: 10 + bw / 2, y: H / 2}, g).textContent = badge(n);
+    const tx = 10 + bw + 7;
+    const t1 = mk("text", {class: "nt", x: tx, y: H / 2 - 3}, g); t1.textContent = n.name;
+    const t2 = mk("text", {class: "nm", x: tx, y: H / 2 + 12}, g); t2.textContent = meta(n);
+    if (n.kind === "tbl" || n.kind === "state") { const v = TV[n.o.verdict]; const c = mk("circle", {cx: W - 9, cy: 9, r: 4.5, fill: v.c, stroke: "#fff", "stroke-width": 1.5}, g); mk("title", {}, c).textContent = v.l; }
+    n.g = g; n.t1 = t1; n.t2 = t2; n.tx = tx;
+    g.addEventListener("pointerenter", () => { if (!drag) { st.hover = n.id; refresh(); } });
+    g.addEventListener("pointerleave", () => { if (st.hover === n.id) { st.hover = null; refresh(); } });
+    g.addEventListener("keydown", ev => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); select(n.id); } });
+  });
+}
+function meta(n) {
+  const o = n.o;
+  if (n.kind === "tbl" || n.kind === "state") return `${CATS[n.cat].l.replace("Customer · dynamic · ", "Cust · ").replace("Counterparty · ", "Cpty · ")} · ${TV[o.verdict].l}`;
+  if (n.kind === "nb") return ST[o.status].l + (o.role === "usecase" ? " · use case" : o.role === "legacy" ? "" : " · pipeline");
+  if (n.kind === "src") return o.db;
+  return o.kind;
+}
+function fitLabels() {
+  if (!svg.getClientRects().length) return;
+  VN.forEach(n => [[n.t1, 12], [n.t2, 10.5]].forEach(([t, base]) => {
+    let fs = base; t.style.fontSize = fs + "px";
+    const avail = W - n.tx - ((n.kind === "tbl" || n.kind === "state") ? 16 : 8);
+    while (t.getComputedTextLength() > avail && fs > 8) { fs -= .5; t.style.fontSize = fs + "px"; }
+    if (t.getComputedTextLength() > avail) { let s = t.textContent; while (s.length > 4 && t.getComputedTextLength() > avail) { s = s.slice(0, -2); t.textContent = s + "…"; } }
+  }));
+}
+/* ---- view ---- */
+const apply = () => svg.setAttribute("viewBox", `${vb.x} ${vb.y} ${vb.w} ${vb.h}`);
+const bbox = () => ({x: -W / 2 - 30, y: -76, w: (NCOL - 1) * PITCH + W + 60, h: BOT + 76 + 30});
+function size() {
+  if (!svg.getClientRects().length) return;
+  BB = bbox();
+  const cw = svg.parentElement.clientWidth, fitS = cw / BB.w;
+  const small = innerWidth < 760;
+  const zoomed = fitS < (small ? 0.42 : 0.55);
+  const s = zoomed ? (small ? 0.66 : 0.9) : fitS;
+  let h = Math.round(BB.h * s);
+  h = Math.max(small ? 420 : 480, Math.min(h, Math.max(small ? 480 : 600, innerHeight - (small ? 170 : 140))));
+  svg.style.height = h + "px";
+  if (zoomed) {
+    vb = {x: BB.x, y: BB.y, w: cw / s, h: h / s};
+    const a = N.n_edge && VS.has("n_edge") ? N.n_edge : VN.find(n => n.kind === "nb");   // open on the pipeline spine
+    if (a && vb.h < BB.h) vb.y = Math.max(BB.y, Math.min(a.y - vb.h * 0.45, BB.y + BB.h - vb.h));
+    apply();
+  } else fit();
+  fitLabels();
+}
+function fit() {
+  if (!BB) BB = bbox(); vb = {...BB};
+  const ar = svg.clientWidth / svg.clientHeight || 1.6;
+  if (vb.w / vb.h > ar) { const nh = vb.w / ar; vb.y -= (nh - vb.h) / 2; vb.h = nh; } else { const nw = vb.h * ar; vb.x -= (nw - vb.w) / 2; vb.w = nw; }
+  apply();
+}
+const toSvg = (cx, cy) => new DOMPoint(cx, cy).matrixTransform(svg.getScreenCTM().inverse());
+function zoomAt(cx, cy, f) {
+  const p = toSvg(cx, cy), nw = Math.max(220, Math.min(BB.w * 2.5, vb.w * f)), k = nw / vb.w;
+  vb.x = p.x - (p.x - vb.x) * k; vb.y = p.y - (p.y - vb.y) * k; vb.w = nw; vb.h *= k; apply();
+}
+const zoomCenter = f => { const r = svg.getBoundingClientRect(); zoomAt(r.left + r.width / 2, r.top + r.height / 2, f); };
+svg.addEventListener("wheel", ev => { if (!(ev.ctrlKey || ev.metaKey)) return; ev.preventDefault(); zoomAt(ev.clientX, ev.clientY, Math.exp(ev.deltaY * 0.0022)); }, {passive: false});
+svg.addEventListener("pointerdown", ev => {
+  if (ev.button !== undefined && ev.button > 0) return;
+  ptrs.set(ev.pointerId, {x: ev.clientX, y: ev.clientY});
+  const ne = ev.target.closest && ev.target.closest("g[data-id]");
+  if (ptrs.size === 1) drag = {sx: ev.clientX, sy: ev.clientY, lx: ev.clientX, ly: ev.clientY, moved: false, node: ne ? ne.dataset.id : null};
+  else if (drag) drag.moved = true;
+  try { svg.setPointerCapture(ev.pointerId); } catch (_) {}
+});
+svg.addEventListener("pointermove", ev => {
+  if (!ptrs.has(ev.pointerId)) return;
+  const prev = ptrs.get(ev.pointerId); ptrs.set(ev.pointerId, {x: ev.clientX, y: ev.clientY});
+  if (ptrs.size === 2) {
+    const other = [...ptrs.entries()].find(([id]) => id !== ev.pointerId)[1];
+    const d0 = Math.hypot(prev.x - other.x, prev.y - other.y), d1 = Math.hypot(ev.clientX - other.x, ev.clientY - other.y);
+    if (d0 > 0 && d1 > 0) zoomAt((ev.clientX + other.x) / 2, (ev.clientY + other.y) / 2, d0 / d1);
+    return;
+  }
+  if (!drag) return;
+  if (!drag.moved && Math.hypot(ev.clientX - drag.sx, ev.clientY - drag.sy) > 5) { drag.moved = true; svg.classList.add("dragging"); hideTip(); }
+  if (drag.moved) { const p0 = toSvg(drag.lx, drag.ly), p1 = toSvg(ev.clientX, ev.clientY); vb.x += p0.x - p1.x; vb.y += p0.y - p1.y; apply(); }
+  drag.lx = ev.clientX; drag.ly = ev.clientY;
+});
+function endPtr(ev) {
+  if (!ptrs.has(ev.pointerId)) return;
+  ptrs.delete(ev.pointerId);
+  if (ptrs.size === 0 && drag) {
+    if (!drag.moved && ev.type === "pointerup") { if (drag.node) select(drag.node); else clearSel(); }
+    drag = null; svg.classList.remove("dragging");
+  }
+}
+svg.addEventListener("pointerup", endPtr); svg.addEventListener("pointercancel", endPtr);
+
+/* ---- focus sets ---- */
+const FOCI = [["all", "All"], ["tx", "Edges", CATS.tx.c], ["cp", "Counterparty & banks", CATS.cps.c], ["cs", "Customer · static", CATS.cs.c],
+  ["cdp", "Customer · payments", CATS.cdp.c], ["cdb", "Customer · bank data", CATS.cdb.c], ["uc", "Use cases", CATS.uc.c], ["chg", "Has a change", "#b91c1c"]];
+function focusSet(f) {
+  const s = new Set();
+  NODES.forEach(n => {
+    if (!VS.has(n.id)) return;
+    if (n.kind !== "tbl" && n.kind !== "state") { if (f === "chg" && NB_CHANGES[n.id]) s.add(n.id); return; }
+    if (f === "cp" ? ["cps", "fi", "cpd"].includes(n.cat) : f === "chg" ? n.o.verdict !== "keep" : n.cat === f) s.add(n.id);
+  });
+  return s;
+}
+
+/* ---- refresh classes ---- */
+function refresh() {
+  let mode = null, center = null, up = new Set(), down = new Set(), F = new Set();
+  if (st.sel && VS.has(st.sel)) { mode = "trace"; center = st.sel; up = walk([center], "up"); down = walk([center], "down"); }
+  else if (st.focus !== "all") { mode = "focus"; F = focusSet(st.focus); F.forEach(x => { PRED[x].forEach(e => VS.has(e.s) && !F.has(e.s) && up.add(e.s)); SUCC[x].forEach(e => VS.has(e.t) && !F.has(e.t) && down.add(e.t)); }); }
+  else if (st.hover && VS.has(st.hover)) { mode = "hover"; center = st.hover; VE.forEach(e => { if (e.t === center) up.add(e.s); if (e.s === center) down.add(e.t); }); }
+  const q = st.q, matches = q ? new Set(VN.filter(n => searchText(n).includes(q)).map(n => n.id)) : null;
+  VN.forEach(n => {
+    let c = `node k-${n.kind}` + (n.legacy ? (n.kind === "nb" ? " old" : " legacy") : "");
+    if (mode) {
+      if (n.id === center || F.has(n.id)) c += " sel";
+      else if (up.has(n.id)) c += " up"; else if (down.has(n.id)) c += " down"; else c += " fade";
+    } else if (matches && !matches.has(n.id)) c += " fade";
+    if (matches && matches.has(n.id)) c += " match";
+    n.g.setAttribute("class", c);
+  });
+  const lift = [];
+  VE.forEach(e => {
+    const lg = N[e.s].legacy || N[e.t].legacy;
+    let c = "e" + (lg ? " lg" : ""), m = lg ? "lg" : "def", hl = null;
+    if (mode === "trace") {
+      if ((e.t === center || up.has(e.t)) && up.has(e.s)) hl = "up";
+      else if ((e.s === center || down.has(e.s)) && down.has(e.t)) hl = "down";
+    } else if (mode === "focus") {
+      if (F.has(e.t) && (up.has(e.s) || F.has(e.s))) hl = "up"; else if (F.has(e.s) && down.has(e.t)) hl = "down";
+    } else if (mode === "hover") { if (e.t === center) hl = "up"; else if (e.s === center) hl = "down"; }
+    if (hl) { c += " " + hl; m = hl; lift.push(e); }
+    else if (mode || (matches && !(matches.has(e.s) || matches.has(e.t)))) { c += " fade"; m = "fade"; }
+    e.p.setAttribute("class", c); e.p.setAttribute("marker-end", `url(#m-${m})`);
+  });
+  lift.forEach(e => gEdges.appendChild(e.p));
+  renderPanel();
+}
+function searchText(n) {
+  const o = n.o;
+  return [n.name, o.db, o.desc, o.what, o.why, o.grain, ...(o.f || []).map(f => f[0])].join(" ").toLowerCase();
+}
+function rebuild() { computeVisible(); layout(); render(); size(); refresh(); }
+function select(id, force) {
+  st.sel = (!force && st.sel === id) ? null : id; st.hover = null;
+  if (st.sel && !VS.has(st.sel)) { const n = N[st.sel]; if (n.legacy) { st.leg = true; $("g-leg").checked = true; } if (n.kind === "state") { st.wk = true; $("g-wk").checked = true; } if (n.uc) { st.app = true; $("g-app").checked = true; } rebuild(); }
+  else if (st.iso) rebuild(); else refresh();
+  if (st.sel) ensureVisible(st.sel);
+}
+function clearSel() { st.sel = null; st.focus = "all"; syncFocus(); if (st.iso) rebuild(); else refresh(); }
+function ensureVisible(id) {
+  const n = N[id]; if (!n || !VS.has(id) || !BB) return;
+  const m = 20;
+  if (n.x - W / 2 < vb.x + m || n.x + W / 2 > vb.x + vb.w - m || n.y - H / 2 < vb.y + m || n.y + H / 2 > vb.y + vb.h - m) {
+    vb.x = n.x - vb.w / 2; vb.y = n.y - vb.h / 2; apply();
+  }
+}
+let focusBox;
+const syncFocus = () => focusBox.querySelectorAll(".fb").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.v === st.focus)));
+(function initFocus() {
+  focusBox = $("g-focus");
+  FOCI.forEach(([v, t, c]) => {
+    const b = document.createElement("button"); b.type = "button"; b.className = "fb"; b.dataset.v = v;
+    b.innerHTML = (c ? `<span class="dot" style="--c:${c}"></span>` : "") + t;
+    b.onclick = () => { st.focus = st.focus === v ? "all" : v; st.sel = null; syncFocus(); refresh(); };
+    focusBox.appendChild(b);
+  });
+  syncFocus();
+})();
+
+/* =====================================================================
+   PANEL
+   ===================================================================== */
+function nChip(id) {
+  const n = N[id]; if (!n) return "";
+  const c = nodeColor(n, st.color);
+  return `<button type="button" class="pc${n.kind === "nb" ? " nb" : ""}" data-node="${id}" title="${esc(n.name)}"><i style="background:${c}">${esc(badge(n))}</i>${esc(n.name)}</button>`;
+}
+const chips = (ids, none) => ids.length ? `<div class="chips">${ids.map(nChip).join("")}</div>` : `<p class="kv">${none || "None."}</p>`;
+function changesHtml(id) {
+  const ch = NB_CHANGES[id]; if (!ch) return `<p class="kv">No change proposed.</p>`;
+  return `<ul class="chg">${ch.map(c => `<li><span class="phb" style="background:${PHC[c.p]}">${c.p}</span><span>${esc(c.t)}${c.r.length ? ` <span class="kv">(${c.r.map(r => `<button type="button" class="linkbtn" data-rec="${r}">${r}</button>`).join(", ")})</span>` : ""}</span></li>`).join("")}</ul>`;
+}
+function recLinks(id) {
+  const rs = recsFor(id); if (!rs.length) return "";
+  return `<h3>In the tidy-up plan</h3><ul>${rs.map(r => `<li><button type="button" class="linkbtn" data-rec="${r.id}">${r.id}</button> ${esc(r.title)}</li>`).join("")}</ul>`;
+}
+function fieldsHtml(t, only) {
+  const fs = (t.f || []).filter(f => !only || f[3] !== "k");
+  if (!fs.length) return "";
+  return `<ul class="fl2">${fs.map(f => `<li><span class="vp" style="background:${FV[f[3]].bg};color:${FV[f[3]].c}">${FV[f[3]].l}</span><span class="fn">${esc(f[0])}</span><div class="fd">${esc(f[1])}${f[2] ? " — " + esc(f[2]) : ""}${f[4] ? `<br><i>${esc(f[4])}</i>` : ""}</div></li>`).join("")}</ul>`;
+}
+function panelDefault() {
+  const tabs = TABLES.filter(t => t.kind !== "state");
+  const cnt = v => tabs.filter(t => t.verdict === v).length;
+  const fc = {}; tabs.forEach(t => (t.f || []).forEach(f => fc[f[3]] = (fc[f[3]] || 0) + 1));
+  return `<h2>How to read it</h2>
+    <ol>
+      <li>Left to right: sources, the notebook that reads them, the tables it writes, then the notebooks and apps that read those.</li>
+      <li>Dark boxes are notebooks (number = monthly run order; A, F, T = use cases; grey = superseded). White boxes are tables, coloured by category; the dot is the verdict.</li>
+      <li>Click a box to trace it and see its fields, readers and proposed changes. Tick <b>Only the selected chain</b> to isolate it.</li>
+      <li><b>Has a change</b> highlights every table and notebook the plan touches.</li>
+    </ol>
+    <h3>Tables by verdict</h3>
+    <div class="chips">${Object.keys(TV).filter(v => cnt(v)).map(v => `${chip(TV[v])}<b style="font-size:13px;margin-right:6px">${cnt(v)}</b>`).join("")}</div>
+    <h3>Fields by verdict (tables with field lists)</h3>
+    <div class="chips">${["k", "d", "v", "x", "r"].filter(v => fc[v]).map(v => `<span class="vp" style="background:${FV[v].bg};color:${FV[v].c}">${FV[v].l}</span><b style="font-size:13px;margin-right:8px">${fc[v]}</b>`).join("")}</div>
+    <h3>Biggest findings</h3>
+    <ul>
+      <li>Customer metrics exist three times (v2, v3, v4). Nothing reads pkg_cust_metrics_monthly_v4 yet; attrition, TPPP, both prospect apps, fraud and the insight app still read v2 or v3.</li>
+      <li>pkg_cpty_dim and pkg_cpty_entity_map_v2 are both one row per counterparty id (~253M), built by the same notebook and always joined together.</li>
+      <li>Monthly tables copy current-state dimension columns onto every row (customer identity, counterparty name and class).</li>
+      <li>Balances will exist three ways (OFS inv_bal, lap_dsi panels, deposit_master): keep only pkg_dep_cust_month.</li>
+      <li>The periodicity stream table is the largest table in cdi_tm; it holds every customer and ~70 columns.</li>
+    </ul>
+    <p class="kv" style="margin-top:12px">Periodicity v1.1 now covers all 34 months; the earlier dependency atlas still says it stopped at 2025-09.</p>`;
+}
+function panelNode(id) {
+  const n = N[id], o = n.o;
+  const head = (k, title, mono) => `<div class="ph"><div><div class="pk">${k}</div><h2 class="${mono ? "mono" : ""}">${esc(title)}</h2></div><button type="button" class="close" data-clear>Clear</button></div>`;
+  if (n.kind === "src") {
+    return head("Source · " + o.db, o.name, true) + `<div class="chips" style="margin-top:8px">${chip(ST.source)}</div>
+      <p class="note">${esc(o.desc)}</p><p class="kv"><b>Grain</b> ${esc(o.grain)}${o.range ? " · " + esc(o.range) : ""}</p><p class="kv"><b>Used for</b> ${esc(o.use)}</p>
+      <h3>Read by</h3>${chips(readersOf(id))}`;
+  }
+  if (n.kind === "nb") {
+    return head(o.role === "pipeline" ? `Pipeline notebook ${o.tag}` : o.role === "usecase" ? "Use-case notebook" : "Superseded notebook", o.name, true) +
+      `<div class="chips" style="margin-top:8px">${chip(ST[o.status])}${o.path ? `<span class="sc" style="background:#f1f2f4;color:#475569">${esc(o.path)}</span>` : ""}</div>
+      <p class="note">${esc(o.what)}</p>
+      <h3>Reads · ${o.reads.length}</h3>${chips(o.reads)}
+      <h3>Writes · ${o.writes.length}</h3>${o.writes.length ? chips(o.writes) : `<p class="kv">No table (files only).</p>`}
+      ${o.feeds ? `<h3>Feeds</h3>${chips(o.feeds)}` : ""}
+      <h3>Changes proposed</h3>${changesHtml(id)}`;
+  }
+  if (n.kind === "app") {
+    return head("App / consumer · " + o.kind, o.name) + `<div class="chips" style="margin-top:8px">${chip(ST[o.status])}</div>
+      <p class="note">${esc(o.what)}</p>${o.note ? `<p class="warn">${esc(o.note)}</p>` : ""}
+      <h3>Reads · ${PRED[id].length}</h3>${chips(PRED[id].map(e => e.s))}
+      <h3>Changes proposed</h3>${changesHtml(id)}`;
+  }
+  const t = o, wr = writerOf(id), rd = readersOf(id);
+  const into = t.into ? (T[t.into] ? T[t.into].name : TARGET_EXTRA[t.into].name) : null;
+  return head(CATS[t.cat].l + " · " + (t.db || DB), t.name, true) +
+    `<div class="chips" style="margin-top:8px">${chip(TV[t.verdict])}${chip(ST[t.status])}</div>
+    <p class="note">${esc(t.why)}</p>
+    ${into ? `<p class="warn">Proposed: merge into <b>${esc(into)}</b>${t.optional ? " (optional)" : ""}.</p>` : ""}
+    ${t.mergeNote ? `<p class="warn">${esc(t.mergeNote)}</p>` : ""}
+    <p class="kv"><b>Grain</b> ${esc(t.grain || "—")}</p>${t.range ? `<p class="kv"><b>Months</b> ${esc(t.range)}</p>` : ""}${t.size ? `<p class="kv"><b>Size</b> ${esc(t.size)}</p>` : ""}
+    <h3>Written by</h3>${chips(wr)}
+    <h3>Read by · ${rd.length}</h3>${chips(rd, "Nothing reads it yet.")}
+    ${(t.f || []).length ? `<h3>Fields · ${t.f.length} groups</h3>${t.cols ? `<p class="kv" style="margin-bottom:6px">${esc(t.cols)}</p>` : ""}${fieldsHtml(t)}` : ""}
+    ${recLinks(id)}
+    <p style="margin-top:12px"><button type="button" class="linkbtn" data-tbl="${id}">Open in the table catalog →</button></p>`;
+}
+let panelKey = null;
+function renderPanel() {
+  const key = st.sel ? "s:" + st.sel + st.color : "d";
+  if (key === panelKey) return; panelKey = key;
+  panel.innerHTML = st.sel ? panelNode(st.sel) : panelDefault(); panel.scrollTop = 0;
+}
+
+/* =====================================================================
+   CATALOG
+   ===================================================================== */
+const cat = {cat: "all", ver: "all", chg: false, q: ""};
+function tableCard(t) {
+  const wr = writerOf(t.id), rd = readersOf(t.id);
+  const only = cat.chg, q = cat.q;
+  let fs = (t.f || []).filter(f => !only || f[3] !== "k");
+  const into = t.into ? (T[t.into] ? T[t.into].name : TARGET_EXTRA[t.into].name) : null;
+  const rows = fs.map(f => `<tr class="${q && f.join(" ").toLowerCase().includes(q) ? "hl" : ""}"><td class="fn">${esc(f[0])}</td><td>${esc(f[1])}</td><td>${esc(f[2])}${f[4] ? `<span class="fnote">${esc(f[4])}</span>` : ""}</td><td class="fv"><span class="vp" style="background:${FV[f[3]].bg};color:${FV[f[3]].c}">${FV[f[3]].l}</span></td></tr>`).join("");
+  return `<details class="tc" id="tc-${t.id}" data-id="${t.id}">
+    <summary><span class="tcn">${esc(t.name)}</span><span class="chips">${chip(TV[t.verdict])}${t.status !== "built" ? chip(ST[t.status]) : ""}</span><span class="tcd">${esc(t.grain || "")}${t.size ? " · " + esc(t.size) : ""}</span></summary>
+    <div class="tcb">
+      <p>${esc(t.why)}</p>
+      ${into ? `<p class="warn">Proposed: merge into <b>${esc(into)}</b>${t.optional ? " (optional)" : ""}.</p>` : ""}
+      ${t.mergeNote ? `<p class="warn">${esc(t.mergeNote)}</p>` : ""}
+      <p class="kv"><b>Database</b> <span class="mono">${esc(t.db || DB)}</span>${t.range ? ` · <b>Months</b> ${esc(t.range)}` : ""}</p>
+      <p class="kv"><b>Written by</b> ${wr.map(w => `<button type="button" class="linkbtn mono" data-node="${w}">${esc(N[w].name)}</button>`).join(", ") || "—"}</p>
+      <p class="kv"><b>Read by</b> ${rd.map(w => `<button type="button" class="linkbtn mono" data-node="${w}">${esc(N[w].name)}</button>`).join(", ") || "nothing yet"}</p>
+      ${t.cols ? `<p class="kv"><i>${esc(t.cols)}</i></p>` : ""}
+      ${rows ? `<table class="ft"><thead><tr><th>Field(s)</th><th>Definition</th><th>Why we need it</th><th>Verdict</th></tr></thead><tbody>${rows}</tbody></table>` : (t.f && t.f.length && only ? `<p class="kv">No field changes proposed.</p>` : "")}
+      ${recsFor(t.id).length ? `<p class="kv" style="margin-top:10px"><b>Plan:</b> ${recsFor(t.id).map(r => `<button type="button" class="linkbtn" data-rec="${r.id}">${r.id} ${esc(r.title)}</button>`).join(" · ")}</p>` : ""}
+    </div></details>`;
+}
+function renderCatalog() {
+  const openIds = new Set([...document.querySelectorAll("details.tc[open]")].map(d => d.dataset.id));
+  let html = "";
+  CAT_ORDER.forEach(c => {
+    if (cat.cat !== "all" && cat.cat !== c) return;
+    const C = CATS[c];
+    let body = "", n = 0;
+    if (c === "src") {
+      if (cat.ver !== "all" && cat.ver !== "src") return;
+      const all = SOURCES.map(s => ({...s, kind2: "graph"})).concat(SOURCES_OTHER.map(s => ({...s, kind2: "other"})));
+      all.filter(s => !cat.q || [s.name, s.db, s.desc, s.note, s.use].join(" ").toLowerCase().includes(cat.q)).forEach(s => {
+        n++;
+        body += `<details class="tc"><summary><span class="tcn">${esc(s.name)}</span><span class="chips">${chip(TV.src)}${s.kind2 === "other" ? `<span class="sc" style="background:#f1f2f4;color:#6b7280">profiled / decided, not used yet</span>` : ""}</span><span class="tcd mono">${esc(s.db)}${s.grain ? " · " + esc(s.grain) : ""}</span></summary>
+          <div class="tcb"><p>${esc(s.desc || s.note)}</p>${s.use ? `<p class="kv"><b>Used for</b> ${esc(s.use)}</p>` : ""}${s.id ? `<p class="kv"><b>Read by</b> ${readersOf(s.id).map(w => `<button type="button" class="linkbtn mono" data-node="${w}">${esc(N[w].name)}</button>`).join(", ")}</p>` : ""}</div></details>`;
+      });
+    } else {
+      TABLES.filter(t => t.cat === c).filter(t => cat.ver === "all" || t.verdict === cat.ver)
+        .filter(t => !cat.q || [t.name, t.why, t.grain, ...(t.f || []).map(f => f.join(" "))].join(" ").toLowerCase().includes(cat.q))
+        .filter(t => !cat.chg || t.verdict !== "keep" || (t.f || []).some(f => f[3] !== "k"))
+        .forEach(t => { n++; body += tableCard(t); });
+      if (c === "leg") OTHER_LEGACY.filter(o => (cat.ver === "all" || o.verdict === cat.ver) && (!cat.q || (o.name + o.note).toLowerCase().includes(cat.q))).forEach(o => {
+        n++;
+        body += `<details class="tc"><summary><span class="tcn">${esc(o.name)}</span><span class="chips">${chip(TV[o.verdict])}</span><span class="tcd mono">${esc(o.db)}</span></summary><div class="tcb"><p>${esc(o.note)}</p></div></details>`;
+      });
+    }
+    if (!n) return;
+    html += `<div class="cgrp"><h2><span class="sw" style="background:${C.c}"></span>${esc(C.l)} <span class="tcd">· ${n}</span></h2><p>${esc(C.s)}</p>${body}</div>`;
+  });
+  $("catalog").innerHTML = html || `<p class="kv" style="padding:18px 0">Nothing matches.</p>`;
+  openIds.forEach(id => { const d = $("tc-" + id); if (d) d.open = true; });
+  if (cat.q) document.querySelectorAll("#catalog details.tc").forEach(d => d.open = true);
+}
+(function initCatalog() {
+  const cb = $("c-cat"), vb2 = $("c-ver");
+  [["all", "All"]].concat(CAT_ORDER.map(c => [c, CATS[c].l.replace("Customer · dynamic · ", "Cust · ").replace("Counterparty · ", "Cpty · ").replace(" (read-only)", "").replace(" · dictionaries & logs", "")])).forEach(([v, t]) => {
+    const b = document.createElement("button"); b.type = "button"; b.className = "fb"; b.dataset.v = v;
+    b.innerHTML = (v !== "all" ? `<span class="dot" style="--c:${CATS[v].c}"></span>` : "") + esc(t);
+    b.onclick = () => { cat.cat = v; cb.querySelectorAll(".fb").forEach(x => x.setAttribute("aria-pressed", String(x.dataset.v === v))); renderCatalog(); };
+    cb.appendChild(b);
+  });
+  cb.querySelector(".fb").setAttribute("aria-pressed", "true");
+  const sel = document.createElement("select"); sel.className = "q"; sel.setAttribute("aria-label", "Verdict");
+  sel.innerHTML = `<option value="all">All verdicts</option>` + Object.keys(TV).map(v => `<option value="${v}">${esc(TV[v].l)}</option>`).join("");
+  sel.onchange = () => { cat.ver = sel.value; renderCatalog(); };
+  vb2.appendChild(sel);
+  $("c-chg").onchange = ev => { cat.chg = ev.target.checked; renderCatalog(); };
+  $("c-q").addEventListener("input", ev => { cat.q = ev.target.value.trim().toLowerCase(); renderCatalog(); });
+  $("c-open").onclick = () => { const all = [...document.querySelectorAll("#catalog details.tc")]; const open = all.some(d => !d.open); all.forEach(d => d.open = open); $("c-open").textContent = open ? "Collapse all" : "Expand all"; };
+})();
+
+/* =====================================================================
+   PLAN
+   ===================================================================== */
+function stays(t) {
+  if (t.kind === "state") return false;
+  if (["keep", "slim", "decide"].includes(t.verdict)) return true;
+  if (t.verdict === "merge" && !t.into) return true;          // receiver of a merge
+  return false;
+}
+function planCounts() {
+  const tabs = TABLES.filter(t => t.kind !== "state");
+  const active = tabs.filter(t => t.cat !== "leg"), leg = tabs.filter(t => t.cat === "leg");
+  const after = tabs.filter(stays).length + 1;                 // + pkg_dictionary
+  const views = tabs.filter(t => t.verdict === "derive").length + 2;  // + pkg_cust_metrics_v, pkg_cpty_metrics_v (pkg_cust_month_v agreed)
+  return {active: active.length, leg: leg.length, after, views};
+}
+function renderPlan() {
+  const pc = planCounts();
+  const fc = {}; TABLES.forEach(t => (t.f || []).forEach(f => fc[f[3]] = (fc[f[3]] || 0) + 1));
+  const recCard = r => `<div class="rec" id="rec-${r.id}"><h3><span class="rid">${r.id}</span>${esc(r.title)}</h3>
+    <p>${esc(r.what)}</p><p class="why">${esc(r.why)}</p>
+    ${r.caveat ? `<p class="cav">${esc(r.caveat)}</p>` : ""}
+    ${r.code ? `<div class="code"><button type="button" class="copy" data-copy="${esc(r.code)}">Copy</button>${esc(r.code)}</div>` : ""}
+    <div class="rl">${r.tables.length ? `<div class="chips">${r.tables.map(nChip).join("")}</div>` : ""}${r.nbs.length ? `<div class="chips">${r.nbs.map(nChip).join("")}</div>` : ""}</div></div>`;
+  const tgt = CAT_ORDER.filter(c => !["src", "wk"].includes(c)).map(c => {
+    const ts = TABLES.filter(t => t.cat === c && t.kind !== "state");
+    if (!ts.length) return "";
+    const keep = ts.filter(stays), gone = ts.filter(t => !stays(t));
+    const label = t => {
+      if (t.id === "t_fin") return "pkg_fi_canonical (or keep both lookups)";
+      if (t.id === "t_map") return "pkg_cpty_entity_map_v2 (+ pkg_cpty_dim columns)";
+      return t.name + (t.verdict === "slim" ? " · slimmer" : t.verdict === "decide" ? " · your call" : "");
+    };
+    let after = keep.map(t => `<div class="mono">${esc(label(t))}</div>`).join("");
+    if (c === "sup") after += `<div class="mono">pkg_dictionary (new, replaces 3)</div>`;
+    if (c === "cdp") after += `<div class="mono" style="color:#0e7490">view: pkg_cust_metrics_v · pkg_cust_reg_month</div>`;
+    if (c === "cpd") after += `<div class="mono" style="color:#0e7490">view: pkg_cpty_metrics_v</div>`;
+    if (c === "cdb") after += `<div class="mono" style="color:#0e7490">view: pkg_cust_month_v (agreed)</div>`;
+    if (c === "cs") after += `<div class="kv">pkg_cust_coverage (decided, not built) is its power-id companion.</div>`;
+    const goneH = gone.map(t => `<div class="mono gone">${esc(t.name)}</div>`).join("") + (c === "leg" ? OTHER_LEGACY.map(o => `<div class="mono" style="color:#8a5a00">${esc(o.name)} · ${o.verdict === "drop" ? "drop" : "your call"}</div>`).join("") : "");
+    return `<tr><td><b>${esc(CATS[c].l)}</b><div class="kv">${esc(CATS[c].s)}</div></td><td data-l="Now">${ts.length}${c === "leg" ? " + yours" : ""}</td><td data-l="After">${after || `<span class="empty">—</span>`}</td><td data-l="Removed or merged">${goneH || `<span class="empty">—</span>`}</td></tr>`;
+  }).join("");
+  $("plan").innerHTML = `
+    <div class="pbox"><h2>Where it lands</h2>
+      <p>Counted as tables in this map (TPPP score generations counted once; deposit tables counted though not run yet).</p>
+      <div class="ba">
+        <div><b>${pc.active}</b><span>PKG tables in use or pending today</span></div>
+        <div><b style="color:#78716c">${pc.leg}</b><span>Superseded PKG tables still in cdi_tm</span></div>
+        <div><b style="color:#14653a">${pc.after}</b><span>Tables after the tidy-up</span></div>
+        <div><b style="color:#0e7490">${pc.views}</b><span>Views replacing stored copies (+ pkg_cust_month_v)</span></div>
+        <div><b style="color:#b91c1c">${fc.d || 0}</b><span>Field groups to drop</span></div>
+        <div><b style="color:#0e7490">${fc.v || 0}</b><span>Field groups to serve from a view</span></div>
+      </div>
+      <p style="margin-top:10px">Storage: dropping v2 / v3 alone frees about 0.9 TB counted at 3 copies; the stream-table scope decision (R9) is the largest unknown and could be bigger.</p>
+    </div>
+    <div class="pbox"><h2>Target layout by category</h2>
+      <p>Organised by what one row means, not by source. Struck-through tables go; views cost no storage.</p>
+      <div style="overflow-x:auto"><table class="tl"><thead><tr><th style="width:22%">Category</th><th>Now</th><th>After</th><th>Removed or merged</th></tr></thead><tbody>${tgt}</tbody></table></div>
+    </div>
+    ${Object.keys(PHASES).map(p => `<div class="pbox"><h2><span class="phb" style="background:${PHC[p]};display:inline-grid;margin-right:6px">${p}</span>${esc(PHASES[p].l)}</h2><p>${esc(PHASES[p].d)}</p>
+      <div class="recs">${RECS.filter(r => r.phase === p).map(recCard).join("")}</div></div>`).join("")}
+    <div class="pbox"><h2>Decisions I need from you</h2><ol class="dl">${DECISIONS.map(d => `<li>${esc(d.q)}<span>${esc(d.d)}</span></li>`).join("")}</ol></div>
+    <div class="pbox"><h2>Check readers before any drop</h2>
+      <p>Run from your home folder; it lists every notebook or app file that names each table. Add a table to DROP_TABLES in pkg_storage_cleanup only when its list is empty (or only names notebooks being retired).</p>
+      <div class="code"><button type="button" class="copy" data-copy="${esc(GREP)}">Copy</button>${esc(GREP)}</div>
+      <p style="margin-top:10px">The inventory CSV from pkg_storage_inventory is the definitive list of what exists: check the TPPP generations, cust_c2c_* and the attrition panels there.</p>
+    </div>`;
+}
+
+/* =====================================================================
+   NOTEBOOK CHANGES
+   ===================================================================== */
+function renderNb() {
+  const groups = [["Pipeline notebooks (monthly order)", NOTEBOOKS.filter(n => n.role === "pipeline")],
+    ["Use-case notebooks", NOTEBOOKS.filter(n => n.role === "usecase")], ["Apps and consumers", APPS],
+    ["Superseded notebooks", NOTEBOOKS.filter(n => n.role === "legacy")]];
+  const cell = (id, p) => { const ch = (NB_CHANGES[id] || []).filter(c => c.p === p); return ch.length ? `<ul>${ch.map(c => `<li>${esc(c.t)}${c.r.length ? ` <span class="kv">${c.r.map(r => `<button type="button" class="linkbtn" data-rec="${r}">${r}</button>`).join(" ")}</span>` : ""}</li>`).join("")}</ul>` : `<span class="empty">—</span>`; };
+  let rows = "";
+  groups.forEach(([g, list]) => {
+    rows += `<tr class="grp"><td colspan="4">${esc(g)}</td></tr>`;
+    list.forEach(n => {
+      const o = n, ch = NB_CHANGES[n.id];
+      rows += `<tr><td class="nm" data-l="Notebook"><button type="button" class="linkbtn nbn" data-node="${n.id}">${esc(o.name)}</button><div class="kv">${chip(ST[o.status])} ${o.writes ? `writes ${o.writes.length} · ` : ""}reads ${(o.reads || []).length}</div></td>
+        <td data-l="A · now">${cell(n.id, "A")}</td><td data-l="B · next full rebuild">${cell(n.id, "B")}</td><td data-l="C · bank data">${cell(n.id, "C")}</td></tr>`;
+    });
+  });
+  $("nbchg").innerHTML = `<div class="pbox"><h2>Which notebooks change</h2><p>Phase A needs no table rebuild except rerunning readers on _v4. Phase B rides on the next full rebuild (a reference-data change rebuilds notebooks 3–5 from 2024-01 anyway). Phase C is the bank-data side. Click a notebook to see it in the graph.</p></div>
+    <div style="overflow-x:auto"><table class="nbt"><thead><tr><th>Notebook / app</th><th><span class="phb" style="background:${PHC.A};display:inline-grid">A</span> Now · no rebuild</th><th><span class="phb" style="background:${PHC.B};display:inline-grid">B</span> With the next full rebuild</th><th><span class="phb" style="background:${PHC.C};display:inline-grid">C</span> Bank data</th></tr></thead><tbody>${rows}</tbody></table></div>
+    <div class="pbox"><h2>Utility notebooks</h2><ul>${UTIL_NB.map(u => `<li><code>${esc(u.name)}</code>: ${esc(u.what)}</li>`).join("")}</ul>
+      <p style="margin-top:8px">Signal panel (spec only): its E1 reads inv_bal from pkg_tm_cust_month; point it at pkg_dep_cust_month before building.</p></div>`;
+}
+
+/* =====================================================================
+   TABS, LINKS, INIT
+   ===================================================================== */
+let curTab = "graph";
+function showTab(name) {
+  curTab = name;
+  document.querySelectorAll(".tab").forEach(b => b.setAttribute("aria-selected", String(b.dataset.tab === name)));
+  ["graph", "cat", "plan", "nb"].forEach(k => $("pane-" + k).hidden = k !== name);
+  hideTip();
+  if (name === "graph") size();
+  try { history.replaceState(null, "", "#" + name); } catch (_) {}
+}
+document.querySelectorAll(".tab").forEach(b => b.onclick = () => showTab(b.dataset.tab));
+function goNode(id) { showTab("graph"); st.focus = "all"; syncFocus(); select(id, true); $("pane-graph").scrollIntoView({behavior: "smooth", block: "start"}); }
+function goTable(id) {
+  showTab("cat");
+  if (cat.cat !== "all" || cat.ver !== "all" || cat.q) { cat.cat = "all"; cat.ver = "all"; cat.q = ""; $("c-q").value = ""; document.querySelectorAll("#c-cat .fb").forEach(x => x.setAttribute("aria-pressed", String(x.dataset.v === "all"))); document.querySelector("#c-ver select").value = "all"; renderCatalog(); }
+  const d = $("tc-" + id); if (!d) return;
+  d.open = true; d.scrollIntoView({behavior: "smooth", block: "start"}); d.classList.add("flash"); setTimeout(() => d.classList.remove("flash"), 1400);
+}
+function goRec(id) { showTab("plan"); const el = $("rec-" + id); if (el) { el.scrollIntoView({behavior: "smooth", block: "center"}); el.classList.add("flash"); setTimeout(() => el.classList.remove("flash"), 1400); } }
+document.addEventListener("click", ev => {
+  const c = ev.target.closest("[data-copy]");
+  if (c) { navigator.clipboard && navigator.clipboard.writeText(c.dataset.copy).then(() => { c.textContent = "Copied"; setTimeout(() => c.textContent = "Copy", 1200); }, () => { c.textContent = "Select and copy"; }); return; }
+  if (ev.target.closest("[data-clear]")) { clearSel(); return; }
+  const r = ev.target.closest("[data-rec]"); if (r) { goRec(r.dataset.rec); return; }
+  const t = ev.target.closest("[data-tbl]"); if (t) { goTable(t.dataset.tbl); return; }
+  const n = ev.target.closest("[data-node]");
+  if (n) { ev.preventDefault(); const id = n.dataset.node; if (curTab === "graph") { select(id, true); } else goNode(id); }
+});
+document.addEventListener("keydown", ev => { if (ev.key === "Escape" && curTab === "graph") { $("g-q").value = ""; st.q = ""; clearSel(); } });
+$("g-leg").onchange = ev => { st.leg = ev.target.checked; if (st.sel && !baseVisible(N[st.sel])) st.sel = null; rebuild(); };
+$("g-wk").onchange = ev => { st.wk = ev.target.checked; if (st.sel && !baseVisible(N[st.sel])) st.sel = null; rebuild(); };
+$("g-app").onchange = ev => { st.app = ev.target.checked; if (st.sel && !baseVisible(N[st.sel])) st.sel = null; rebuild(); };
+$("g-iso").onchange = ev => { st.iso = ev.target.checked; rebuild(); };
+$("g-color").onchange = ev => { st.color = ev.target.value; render(); fitLabels(); refresh(); renderLegend(); };
+$("g-q").addEventListener("input", ev => { st.q = ev.target.value.trim().toLowerCase(); refresh(); });
+$("g-q").addEventListener("keydown", ev => { if (ev.key !== "Enter" || !st.q) return; const hit = VN.filter(n => searchText(n).includes(st.q)).sort((a, b) => a.idx - b.idx)[0]; if (hit) select(hit.id, true); });
+document.querySelectorAll("#pane-graph [data-z]").forEach(b => b.onclick = () => { const z = b.dataset.z; if (z === "in") zoomCenter(1 / 1.3); else if (z === "out") zoomCenter(1.3); else fit(); });
+
+function renderLegend() {
+  const sw = c => `<i style="background:${c}"></i>`;
+  const items = st.color === "verdict"
+    ? Object.keys(TV).filter(v => v !== "src").map(v => `<span class="lg">${sw(TV[v].c)}${esc(TV[v].l)}</span>`)
+    : CAT_ORDER.filter(c => c !== "src").map(c => `<span class="lg">${sw(CATS[c].c)}${esc(CATS[c].l)}</span>`);
+  $("legend").innerHTML = [`<span class="lg">${sw("#1e293b")}Notebook</span>`, `<span class="lg"><i style="background:#fff;border:1px dashed #94a3b8"></i>App</span>`, `<span class="lg">${sw("#eef2f6")}Source</span>`, ...items, `<span class="lg">● dot = verdict</span>`].join("");
+}
+(function stats() {
+  const pc = planCounts();
+  $("stats").innerHTML = [
+    [SOURCES.length, "Sources read by notebooks (+" + SOURCES_OTHER.length + " profiled)", "#475569"],
+    [pc.active, "PKG tables in use or pending", "#123a63"],
+    [pc.leg, "Superseded, still stored", "#78716c"],
+    [NOTEBOOKS.filter(n => n.role !== "legacy").length, "Notebooks writing or reading them", "#1e293b"],
+    [pc.after, "Tables after the proposed tidy-up", "#14653a"],
+    [RECS.length, "Recommendations", "#b0245f"]
+  ].map(([v, t, c]) => `<div class="stat" style="--c:${c}"><b>${v}</b><span>${t}</span></div>`).join("");
+})();
+
+renderCatalog(); renderPlan(); renderNb(); renderLegend();
+rebuild();
+const h0 = (location.hash || "").slice(1);
+showTab(["graph", "cat", "plan", "nb"].includes(h0) ? h0 : "graph");
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { if (curTab === "graph") { size(); } });
+if (window.ResizeObserver) { let lw = 0; new ResizeObserver(() => { const w = document.querySelector(".wrap").clientWidth; if (Math.abs(w - lw) > 2) { lw = w; if (curTab === "graph") size(); } }).observe(document.querySelector(".wrap")); }
+window.addEventListener("hashchange", () => { const h = location.hash.slice(1); if (["graph", "cat", "plan", "nb"].includes(h) && h !== curTab) showTab(h); });
+
+</script>
+</body>
+</html>

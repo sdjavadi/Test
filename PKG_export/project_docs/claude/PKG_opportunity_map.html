@@ -1,0 +1,508 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PKG Opportunity Map</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#f5f6f8; --surface:#ffffff; --ink:#15202b; --muted:#5d6675; --faint:#8a93a3; --line:#e2e6ec; --navy:#123a63;
+    --p1:#0f766e; --p1-bg:#e3f3f1;
+    --p2:#2453c7; --p2-bg:#e8eefb;
+    --p3:#6d3fc8; --p3-bg:#efe9fb;
+    --skip:#6b7280; --skip-bg:#eef0f3;
+    --f:#9a6200; --f-bg:#fbf2e1;
+    --own:#167a3f; --own-bg:#e5f5eb;
+    --review:#b4520f; --review-bg:#fcefe3;
+    --comp:#b0245f; --comp-bg:#fbe8f0;
+    --access:#0d6f8a; --access-bg:#e2f3f7;
+    --internal:#475569; --internal-bg:#eef1f5;
+    --meter-on:#123a63; --meter-off:#d7dce4;
+    --radius:12px;
+  }
+  *{box-sizing:border-box}
+  [hidden]{display:none !important}
+  body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "IBM Plex Sans",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased}
+  .wrap{max-width:1180px;margin:0 auto;padding:36px 20px 64px}
+  a{color:inherit}
+
+  /* Header */
+  .eyebrow{font:500 12px/1.4 "IBM Plex Mono",ui-monospace,monospace;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
+  h1{font-size:34px;line-height:1.15;margin:8px 0 10px;letter-spacing:-.01em}
+  .lede{font-size:17px;color:var(--muted);max-width:780px;margin:0}
+  .stats{display:flex;flex-wrap:wrap;gap:10px;margin-top:22px}
+  .stat{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:10px 16px;min-width:118px}
+  .stat b{display:block;font-size:26px;line-height:1.1;color:var(--c)}
+  .stat span{font-size:12.5px;color:var(--muted)}
+
+  /* Sections */
+  .block{margin-top:44px}
+  h2{font-size:21px;margin:0 0 4px;letter-spacing:-.005em}
+  .sub{color:var(--muted);margin:0 0 16px}
+  .h3{font-size:16px;margin:26px 0 10px}
+
+  /* Priority colour sets */
+  .pr-P1{--c:var(--p1);--bg-c:var(--p1-bg)}
+  .pr-P2{--c:var(--p2);--bg-c:var(--p2-bg)}
+  .pr-P3{--c:var(--p3);--bg-c:var(--p3-bg)}
+  .pr-Skip{--c:var(--skip);--bg-c:var(--skip-bg)}
+  .pr-F{--c:var(--f);--bg-c:var(--f-bg)}
+
+  /* Takeaways */
+  .take{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px}
+  .tk{background:var(--surface);border:1px solid var(--line);border-top:4px solid var(--c);border-radius:var(--radius);padding:16px 16px 14px}
+  .tk-k{font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.06em;color:var(--c)}
+  .tk h3{font-size:17px;margin:8px 0 6px;line-height:1.3}
+  .tk h3 a{text-decoration:none;border-bottom:1px dashed var(--faint);cursor:pointer}
+  .tk p{margin:0;color:var(--muted);font-size:14px}
+
+  /* Meter */
+  .meter{display:inline-flex;gap:2px;vertical-align:middle}
+  .meter i{width:12px;height:8px;border-radius:2px;background:var(--meter-off)}
+  .meter i.on{background:var(--meter-on)}
+
+  /* Matrix */
+  .mx{display:grid;grid-template-columns:120px repeat(3,minmax(0,1fr));gap:8px}
+  .mx-h{padding:6px 10px;font-weight:600;font-size:14px;display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+  .mx-h small{flex-basis:100%;font-weight:400;color:var(--muted);font-size:12px}
+  .mx-r{display:flex;align-items:center}
+  .rowpill{font:600 12px/1.2 "IBM Plex Mono",monospace;padding:7px 10px;border-radius:8px;background:var(--bg-c);color:var(--c)}
+  .mx-c{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:8px;min-height:60px;display:flex;flex-wrap:wrap;align-content:flex-start;gap:6px}
+  .mx-c.hot{border:2px solid var(--p1);background:#f3fbfa}
+  .mx-c .tag{flex-basis:100%;font-size:11px;font-weight:600;color:var(--p1);text-transform:uppercase;letter-spacing:.05em}
+  .mx-c .nil{color:var(--faint);font-size:13px;padding:4px}
+  .mchip{font:500 13px/1.2 "IBM Plex Sans",sans-serif;border:1px solid transparent;border-radius:999px;padding:4px 10px 4px 4px;background:var(--bg-c);color:var(--ink);cursor:pointer;display:inline-flex;align-items:center;gap:6px;text-align:left}
+  .mchip b{display:inline-grid;place-items:center;min-width:22px;height:22px;border-radius:999px;background:var(--c);color:#fff;font-size:11px;padding:0 5px}
+  .mchip:hover{border-color:var(--c)}
+  .callout{margin:14px 0 0;background:var(--surface);border:1px solid var(--line);border-left:4px solid var(--navy);border-radius:10px;padding:10px 14px;font-size:14px}
+
+  /* Badges */
+  .badges{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
+  .bdg{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:500;padding:3px 9px;border-radius:999px;background:#f0f2f5;color:var(--ink);border:1px solid var(--line)}
+  .g-own{background:var(--own-bg);color:var(--own);border-color:transparent}
+  .g-review{background:var(--review-bg);color:var(--review);border-color:transparent}
+  .g-comp{background:var(--comp-bg);color:var(--comp);border-color:transparent}
+  .g-access{background:var(--access-bg);color:var(--access);border-color:transparent}
+  .g-internal{background:var(--internal-bg);color:var(--internal);border-color:transparent}
+
+  /* Foundations */
+  .fgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:12px}
+  .fcard{background:var(--surface);border:1px solid var(--line);border-top:4px solid var(--f);border-radius:var(--radius);padding:14px;scroll-margin:90px}
+  .fhead{display:flex;align-items:center;gap:8px}
+  .fid{font:600 13px/1 "IBM Plex Mono",monospace;color:#fff;background:var(--f);border-radius:6px;padding:4px 7px}
+  .ftag{margin-left:auto;font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.05em;color:var(--f)}
+  .ftag.req{color:var(--access)}
+  .fcard h3{font-size:15.5px;margin:10px 0 0;line-height:1.3}
+  .fcard .fs{font-size:12.5px;color:var(--muted);margin:0}
+  .unl{margin-top:10px;display:flex;flex-wrap:wrap;gap:5px;align-items:center}
+  .unl > span{font-size:11.5px;color:var(--muted);font-weight:600;margin-right:2px;flex-basis:100%}
+
+  /* Dependency table */
+  .dm-wrap{overflow-x:auto;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius)}
+  .dm{border-collapse:collapse;width:100%;font-size:13.5px}
+  .dm th,.dm td{padding:7px 12px;border-bottom:1px solid var(--line);text-align:center;white-space:nowrap}
+  .dm th:first-child,.dm td:first-child{text-align:left}
+  .dm thead th{font-size:12px;color:var(--muted);font-weight:600;background:#fafbfc}
+  .dm thead th b{display:block;color:var(--f);font-family:"IBM Plex Mono",monospace}
+  .dm tbody tr:last-child td{border-bottom:0}
+  .dm tbody tr:hover td{background:#fafbfc}
+  .dm a{text-decoration:none;cursor:pointer}
+  .dm .pri{margin-right:6px}
+  .dot{font-size:17px;line-height:1;color:var(--f)}
+  .legend-line{font-size:12.5px;color:var(--muted);margin:8px 0 0}
+
+  /* Filter bar */
+  .bar{position:sticky;top:0;z-index:5;background:rgba(245,246,248,.95);backdrop-filter:blur(6px);padding:12px 0;display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;border-bottom:1px solid var(--line)}
+  .fg{display:flex;gap:4px;align-items:center;flex-wrap:wrap}
+  .fl{font-size:12px;color:var(--muted);margin-right:4px;font-weight:600}
+  .fb{font:500 13px/1.2 "IBM Plex Sans",sans-serif;border:1px solid var(--line);background:var(--surface);color:var(--ink);padding:6px 11px;border-radius:999px;cursor:pointer;display:inline-flex;align-items:center;gap:6px}
+  .fb[aria-pressed="true"]{background:var(--navy);color:#fff;border-color:var(--navy)}
+  .fb[aria-pressed="true"] .meter i{background:rgba(255,255,255,.35)}
+  .fb[aria-pressed="true"] .meter i.on{background:#fff}
+  #q{font:inherit;font-size:14px;padding:6px 10px;border:1px solid var(--line);border-radius:8px;min-width:200px;background:var(--surface)}
+  .count{font-size:13px;color:var(--muted);margin-left:auto}
+  .legend{display:flex;flex-wrap:wrap;gap:8px 14px;margin:12px 0 0;font-size:12.5px;color:var(--muted);align-items:center}
+
+  /* Idea cards */
+  .grp{margin-top:26px}
+  .grp-h{display:flex;align-items:baseline;gap:10px;margin-bottom:12px;flex-wrap:wrap}
+  .grp-h h3{margin:0;font-size:18px}
+  .grp-h p{margin:0;color:var(--muted);font-size:14px}
+  .cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr));gap:14px}
+  .card{background:var(--surface);border:1px solid var(--line);border-left:4px solid var(--c);border-radius:var(--radius);padding:14px 16px;scroll-margin:90px}
+  .card header{display:flex;gap:10px;align-items:flex-start}
+  .num{flex:none;display:grid;place-items:center;min-width:28px;height:28px;padding:0 4px;border-radius:8px;background:var(--bg-c);color:var(--c);font-weight:700;font-size:13px}
+  .card h3{font-size:16px;margin:3px 0 0;line-height:1.3;flex:1}
+  .card h3 small{display:block;font-weight:400;color:var(--muted);font-size:13px}
+  .pri{flex:none;font:600 11px/1 "IBM Plex Mono",monospace;padding:4px 7px;border-radius:6px;background:var(--bg-c);color:var(--c)}
+  dl.kv{display:grid;grid-template-columns:52px 1fr;gap:3px 10px;margin:0 0 10px;font-size:13.5px}
+  dl.kv dt{color:var(--faint);font-size:12px;padding-top:1px}
+  dl.kv dd{margin:0}
+  .note{margin:0;font-size:14px;color:#2b3442;background:#f7f8fa;border-radius:8px;padding:8px 10px}
+  .note code,.kv code{font:500 12.5px "IBM Plex Mono",monospace;background:#eceff3;padding:0 4px;border-radius:4px}
+  .deps{margin-top:10px;font-size:12px;color:var(--muted);display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+  .fchip{font:600 11px/1 "IBM Plex Mono",monospace;padding:5px 7px;border-radius:6px;cursor:pointer;border:1px solid var(--f);color:var(--f);background:var(--surface)}
+  .fchip.need{background:var(--f);color:#fff}
+  .card.skip{background:#fbfbfc}
+  .card.skip .note{background:transparent;padding:0;color:var(--muted)}
+  .flash{animation:flash 1.8s ease}
+  @keyframes flash{0%{box-shadow:0 0 0 5px rgba(18,58,99,.35)}100%{box-shadow:0 0 0 0 rgba(18,58,99,0)}}
+  .empty{color:var(--muted);text-align:center;padding:30px}
+
+  footer{margin-top:52px;padding-top:16px;border-top:1px solid var(--line);color:var(--muted);font-size:13px}
+  footer p{margin:4px 0}
+
+  @media (max-width:760px){
+    h1{font-size:27px}
+    .mx{grid-template-columns:1fr}
+    .mx-h.col,.mx-h.corner{display:none}
+    .mx-r{margin-top:10px}
+    .mx-c::before{content:attr(data-label);flex-basis:100%;font-size:11px;color:var(--muted);font-weight:600}
+    .count{margin-left:0;flex-basis:100%}
+    #q{flex:1}
+  }
+  @media print{
+    body{background:#fff}
+    .bar{display:none}
+    .card,.fcard,.tk,.mx-c{break-inside:avoid}
+    .block{break-inside:auto}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <div class="eyebrow">Payment Knowledge Graph (PKG) · DSI · Brainstorm summary · October 2026</div>
+    <h1>Where the PKG can bring the most value</h1>
+    <p class="lede">Ideas for Treasury Management and the wider bank, ranked by priority and by how much each one actually needs the graph. Five data foundations sit underneath them.</p>
+    <div class="stats" id="stats"></div>
+  </header>
+
+  <section class="block">
+    <h2>Four things to take away</h2>
+    <p class="sub">Click a title to jump to its details.</p>
+    <div class="take">
+      <article class="tk" style="--c:var(--p1)">
+        <div class="tk-k">Fastest dollar win</div>
+        <h3><a data-go="i-1">#1 Deposit leakage list</a></h3>
+        <p>Data is ready, it uses clients' own flows, and every line carries a dollar figure.</p>
+      </article>
+      <article class="tk" style="--c:var(--navy)">
+        <div class="tk-k">Lead the graph story with</div>
+        <h3><a data-go="i-2">#2 Payee consensus</a> and <a data-go="i-5">#5 Counterparty NAICS</a></h3>
+        <p>The only two ideas that rank high on both value and graph-nativeness.</p>
+      </article>
+      <article class="tk" style="--c:var(--p2)">
+        <div class="tk-k">Largest value beyond TM</div>
+        <h3><a data-go="i-6">#6 Credit early warning</a></h3>
+        <p>Payment behaviour warns before financials do. Needs periodicity metrics (F1) first.</p>
+      </article>
+      <article class="tk" style="--c:var(--f)">
+        <div class="tk-k">Request now</div>
+        <h3><a data-go="f-F5">F5 Product holdings</a> and <a data-go="f-F4">F4 Cash</a></h3>
+        <p>Other teams own this data. Without F5, whitespace lists pitch products clients already hold.</p>
+      </article>
+    </div>
+  </section>
+
+  <section class="block">
+    <h2>At a glance: priority × how much it needs the graph</h2>
+    <p class="sub">Each chip is one idea. Click to jump to its details.</p>
+    <div class="mx" id="mx"></div>
+    <p class="callout">Graph-native and valuable are different rankings. Several fast wins are plain aggregations, and most of the skipped ideas are fully graph-only. The two that score high on both are #2 and #5.</p>
+  </section>
+
+  <section class="block">
+    <h2>Foundations: data to build or request</h2>
+    <p class="sub">Not use cases on their own. Build F1–F3 in order; request F4 and F5 now, since other teams own the data.</p>
+    <div class="fgrid" id="fgrid"></div>
+    <h3 class="h3">Which ideas depend on which foundation</h3>
+    <div class="dm-wrap"><table class="dm" id="dm"></table></div>
+    <p class="legend-line"><span class="dot">●</span> needed &nbsp;·&nbsp; <span class="dot">○</span> improves it</p>
+  </section>
+
+  <section class="block">
+    <h2>All ideas</h2>
+    <div class="bar" id="bar">
+      <div class="fg"><span class="fl">Priority</span>
+        <button class="fb" data-f="pr" data-v="all" aria-pressed="true">All</button>
+        <button class="fb" data-f="pr" data-v="P1" aria-pressed="false">P1</button>
+        <button class="fb" data-f="pr" data-v="P2" aria-pressed="false">P2</button>
+        <button class="fb" data-f="pr" data-v="P3" aria-pressed="false">P3</button>
+        <button class="fb" data-f="pr" data-v="Skip" aria-pressed="false">Skip</button>
+      </div>
+      <div class="fg" id="gfilters"><span class="fl">Graph</span>
+        <button class="fb" data-f="g" data-v="all" aria-pressed="true">All</button>
+      </div>
+      <input type="search" id="q" placeholder="Search ideas…" aria-label="Search ideas">
+      <span class="count" id="count"></span>
+    </div>
+    <div class="legend" id="legend"></div>
+    <div id="ideas"></div>
+    <p class="empty" id="empty" hidden>No ideas match these filters.</p>
+  </section>
+
+  <footer>
+    <p><b>Gate</b> is a working guess at which review applies, not a compliance read. Prospecting use of counterparty data is pending the permissible-use review.</p>
+    <p>For internal use · PNC Treasury Management · DSI</p>
+  </footer>
+</div>
+
+<script>
+const GL = {none:"Not graph", enhanced:"Graph-enhanced", only:"Graph-only"};
+const GD = {none:"SQL on a node's own edges", enhanced:"1-hop core, graph adds a piece", only:"Needs other nodes' edges"};
+const PR = {
+  P1:{short:"P1 · Do now", title:"Do now", desc:"Data is ready and the value lands with clients PNC already has."},
+  P2:{short:"P2 · Next", title:"Next", desc:"High value; most need one foundation or a review first."},
+  P3:{short:"P3 · Later", title:"Later / research", desc:"Bigger lifts, research questions, or packaging for later."},
+  Skip:{short:"Skip", title:"Deprioritized", desc:"Discussed and set aside, with the reason."}
+};
+const GATES = {
+  own:"Client's own data", review:"Review needed", comp:"Compliance-owned",
+  access:"Data-owner access", internal:"Internal use"
+};
+const FN = {F1:"Periodicity", F2:"Geo", F3:"Network", F4:"Cash", F5:"Products"};
+
+const FOUND = [
+  {id:"F1", order:1, title:"Periodicity metrics", sub:"Cadence, timing, recurring relationships", graph:"none", graphTxt:"Own edges over time", diff:"Medium",
+   data:"Ready (daily edges); EDA built, thresholds pending", gate:"—",
+   note:"Own table keyed mdm_id × month. Build first: most P2 ideas lean on it."},
+  {id:"F2", order:2, title:"Geo metrics", sub:"Customer side + counterparty <code>locate()</code>", graph:"enhanced", graphTxt:"Not graph for customers; graph-only for counterparties", diff:"Medium",
+   data:"Method ready (locatability v3); FI-registry validation pending", gate:"Fair-lending view for geography-routed uses",
+   note:"Emit cell + radius + probability, never a bare point."},
+  {id:"F3", order:3, title:"Network metrics", sub:"Customer and counterparty, quarterly snapshots", graph:"only", graphTxt:"Structural metrics", diff:"Med–High",
+   data:"Ready (GPU)", gate:"—",
+   note:"Hubs excluded via hub_tier 2/3; reuse the ablation ladder."},
+  {id:"F4", order:4, req:true, title:"Cash deposits and withdrawals", sub:"TM customers", graph:"none", graphTxt:"Cash has no counterparty: a node attribute", diff:"Medium",
+   data:"Needs source access", gate:"Data-owner access",
+   note:"Closes the fraud module's biggest blind spot: cash in → wire out is invisible today. Also feeds attrition and credit."},
+  {id:"F5", order:5, req:true, title:"Product holdings and usage", sub:"Per customer", graph:"none", graphTxt:"Node labels", diff:"Low–Med",
+   data:"Needs source access (billing / account analysis)", gate:"Data-owner access",
+   note:"Keep holding, usage volume and start date: held-but-unused is a signal, and start dates enable the diffusion test."}
+];
+
+const IDEAS = [
+  // P1
+  {n:1, pr:"P1", short:"Deposit leakage", title:"Deposit leakage / repatriation list", graph:"none", graphTxt:"Own edges + name resolution",
+   who:"TM Sales, RMs", diff:"Low", data:"Ready (v3 self-transfer bank metrics)", gate:"Client's own data", gt:"own",
+   note:"Recurring dollars to own-name accounts at other banks, ranked. Outflows to brokerages or TreasuryDirect point to liquidity products."},
+  {n:2, pr:"P1", short:"Payee consensus", title:"Payee consensus fraud check", sub:"BEC / vendor bank-account change", graph:"only", graphTxt:"Other payers' edges to the same payee",
+   who:"Fraud ops, TM product", diff:"Medium", data:"Ready; fraud-claim labels needed for backtest", gate:"Cross-client data check", gt:"review",
+   note:"A real bank move happens for all payers at once; fraud shows up for one payer. Same-name merges at ent_l2 create false divergence.", improves:["F1"]},
+  {n:3, pr:"P1", short:"Product whitespace", title:"Product whitespace from rails and counterparty types", graph:"enhanced", graphTxt:"Enrollment-ready suppliers are 2-hop",
+   who:"TM product, Sales", diff:"Low", data:"Signals ready; F5 needed to exclude products already held", gate:"Client's own data", gt:"own",
+   note:"Check payables → payables automation · check receivables → lockbox/RDC · card settlements → Merchant Services · recurring wires → RTP. Rules now, propensity once F5 lands.", needs:["F5"]},
+  {n:4, pr:"P1", short:"RM client card", title:"RM client card + value ledger", graph:"enhanced", graphTxt:"Ego network",
+   who:"RMs, DSI leadership", diff:"Medium", data:"Ready; grows with F3–F5", gate:"Inherits from components", gt:"internal",
+   note:"Attrition, leakage, whitespace, competitor banks and ego network on one card, plus products, cash profile and network role as they land. 90-day pilot with one RM team, outcomes tracked.", improves:["F3","F4","F5"]},
+  {n:5, pr:"P1", short:"Counterparty NAICS", title:"Counterparty NAICS imputation", sub:"Trained on customers, view-matched", graph:"only", graphTxt:"Labels from neighbours",
+   who:"Prospect Finder, fraud peer groups, TPPP", diff:"Medium", data:"Ready; validate on name-matched counterparties", gate:"Prospecting review for prospect use", gt:"review",
+   note:"Staircase: prior → propagation → GBM → GNN only if headroom remains. Group folds by master power id; <code>naics_imputed</code> stays a separate column.", improves:["F1"]},
+  // P2
+  {n:6, pr:"P2", short:"Credit early warning", title:"Credit early warning from payments", graph:"enhanced", graphTxt:"Own edges over time; buyer distress is 2-hop",
+   who:"Credit Risk", diff:"Med–High", data:"Needs F1; F4 adds cash revenue", gate:"Credit-side ownership", gt:"internal",
+   note:"Days-to-pay drift on suppliers, losing top buyers, merchant cash advance debits, falling cash deposits. Likely the largest dollar value.", needs:["F1"], improves:["F4"]},
+  {n:7, pr:"P2", short:"Shock exposure", title:"Shock exposure queries", sub:"“Who is exposed to X”", graph:"only", graphTxt:"Reverse traversal; indirect exposure at 2 hops",
+   who:"Credit, Risk, leadership", diff:"Low–Med", data:"Ready; regional shocks need F2", gate:"Internal use", gt:"internal",
+   note:"By counterparty, bank, industry, and region once F2 lands. Demo: Change Healthcare replay (Feb 2024); check those payers are visible first.", improves:["F2"]},
+  {n:8, pr:"P2", short:"Product propensity", title:"Product propensity", sub:"Lookalikes + adoption diffusion", graph:"enhanced", graphTxt:"Lookalikes enhanced; diffusion along edges is graph-only",
+   who:"TM product, Sales", diff:"Medium", data:"Needs F5", gate:"Client's own data", gt:"own",
+   note:"RTP and request-for-pay are network products: a client whose counterparties adopt should be likelier to adopt. Test with product start dates.", needs:["F5"]},
+  {n:9, pr:"P2", short:"Idle cash", title:"Idle cash → liquidity products", graph:"none", graphTxt:"Own balance and flows",
+   who:"Liquidity, TM Sales", diff:"Low–Med", data:"Needs F1 (deposit balances ready)", gate:"Client's own data", gt:"own",
+   note:"Balance minus predicted 30-day outflows. High and steady → sweep, ICS, money market; thin and volatile → credit line.", needs:["F1"]},
+  {n:10, pr:"P2", short:"Cash-intensive view", title:"Cash-intensive business view", graph:"none", graphTxt:"Node attribute",
+   who:"Sales; AML separately", diff:"Medium", data:"Needs F4", gate:"Own data for sales; Compliance-owned for AML", gt:"comp",
+   note:"Sales: smart safes, cash vault, merchant services. AML: deposits split under the reporting threshold, cash in → wire out. Two separate outputs, never shown together.", needs:["F4"]},
+  {n:11, pr:"P2", short:"Network value score", title:"Network value / on-us anchor score", graph:"enhanced", graphTxt:"On-us share is 1-hop; dependents are graph-only",
+   who:"RMs, attrition queue", diff:"Medium", data:"On-us share ready; dependents need F3", gate:"Client's own data", gt:"own",
+   note:"How much of a client's flow stays inside PNC, and how many PNC clients transact with it. Orders the attrition queue: losing an anchor puts its partners' on-us flows at risk.", improves:["F3"]},
+  {n:12, pr:"P2", short:"Merger disruption", title:"Merger-disruption prospecting", graph:"none", graphTxt:"FI attribute filter",
+   who:"TM Sales", diff:"Low", data:"Ready (canonical FI renames)", gate:"Prospecting review", gt:"review",
+   note:"Counterparties and client-owned accounts at banks in conversion (Comerica → Fifth Third, Cadence/Veritex → Huntington, Webster → Santander)."},
+  {n:13, pr:"P2", short:"“Pays like” mismatch", title:"“Pays like what it says” mismatch", graph:"only", graphTxt:"Inherits NAICS from neighbours",
+   who:"Compliance, TPPP Task 1", diff:"Medium", data:"Depends on #5 and F2", gate:"Compliance-owned", gt:"comp",
+   note:"Confident disagreement with the record is the product: declared industry vs behaviour, registered address vs flow-implied location.", needs:["F2"]},
+  {n:14, pr:"P2", short:"Cpty location / size / type", title:"Counterparty location, size band, entity type", graph:"only", graphTxt:"Location graph-only; type enhanced; size not graph",
+   who:"Prospect Finder", diff:"Medium", data:"Needs F2 (<code>locate()</code> ready); size band needs visibility correction", gate:"Prospecting review; fair-lending view", gt:"review",
+   note:"Size as a band, not dollars: scale visible flow by PNC's market share where its payers sit (FDIC SOD).", needs:["F2"]},
+  {n:15, pr:"P2", short:"Growth split", title:"Growth split", sub:"Same payers paying more vs new payers", graph:"none", graphTxt:"1-hop decomposition",
+   who:"Prospect Finder", diff:"Low", data:"Ready", gate:"Prospecting review", gt:"review",
+   note:"Separates real growth from PNC client churn; makes “Growing fast” honest."},
+  {n:16, pr:"P2", short:"B2B nowcast", title:"B2B payments nowcast by NAICS × region", graph:"none", graphTxt:"Aggregation",
+   who:"Credit portfolio, Strategy", diff:"Low–Med", data:"Ready by industry; region needs F2", gate:"Internal use", gt:"internal",
+   note:"An activity index built from data nobody else has.", improves:["F2"]},
+  // P3
+  {n:17, pr:"P3", short:"Embedding lift test", title:"Embedding lift test", graph:"only", graphTxt:"Structural embeddings",
+   who:"DSI", diff:"Medium", data:"Needs F3; F5 adds product labels as a target; check PyG/DGL", gate:"—", gt:"",
+   note:"Add per-snapshot embeddings to attrition m4, NAICS GBM, TPPP, product propensity. No lift anywhere settles the GNN question with evidence.", needs:["F3"], improves:["F5"]},
+  {n:18, pr:"P3", short:"Co-payee GNN", title:"Co-payee GNN", sub:"Bipartite, edge-aware, attention", graph:"only", graphTxt:"2-hop co-payees",
+   who:"Counterparty enrichment", diff:"High", data:"After NAICS staircase; F1 for cadence on edges", gate:"Same as enrichment", gt:"review",
+   note:"Uses amount, rail and cadence on edges. Needs attention or learned weights, not mean aggregation.", improves:["F1"]},
+  {n:19, pr:"P3", short:"Contagion test", title:"Contagion test", sub:"Counterparty change → customer drift", graph:"only", graphTxt:"Propagation across edges",
+   who:"Attrition", diff:"Medium", data:"Ready", gate:"—", gt:"",
+   note:"m5's network features were this test; their lift over m4 is the answer."},
+  {n:20, pr:"P3", short:"Market map", title:"Payment-network market map", graph:"enhanced", graphTxt:"Clients' counterparties by location",
+   who:"Strategy, regional Sales", diff:"Medium", data:"Needs F2", gate:"Prospecting review; fair-lending / CRA view", gt:"review",
+   note:"Where clients' counterparties cluster, inside and outside the footprint: which markets PNC's network already reaches.", needs:["F2"]},
+  {n:21, pr:"P3", short:"Cpty-native fraud", title:"Counterparty-native fraud signals", graph:"enhanced", graphTxt:"Fan-in from unrelated payers",
+   who:"Fraud ops", diff:"Medium", data:"Needs fraud claims / unauthorized returns (R10/R29)", gate:"Compliance-owned; never in the prospect app", gt:"comp",
+   note:"Mule-like accounts (new, many unrelated payers, short-lived) plus payee consensus."},
+  {n:22, pr:"P3", short:"Client-facing insights", title:"Client-facing insights in TM portal", graph:"enhanced", graphTxt:"Bank-change alerts use consensus",
+   who:"TM product, clients", diff:"High", data:"Mostly ready; cash forecasting needs F1", gate:"Client-facing review", gt:"review",
+   note:"Supplier bank-change alerts, peer benchmarks, cash forecasting.", improves:["F1"]},
+  {n:23, pr:"P3", short:"Cpty directory", title:"Counterparty directory as an enterprise asset", graph:"enhanced", graphTxt:"Entity resolution, locatability",
+   who:"Other lines of business", diff:"Medium", data:"Ready", gate:"Per consumer", gt:"internal",
+   note:"Packaging of existing work: entity map, canonical FI, locatability."},
+  // Skip
+  {n:"S1", pr:"Skip", short:"Fraud score transfer", title:"Transferring customer fraud scores to counterparties", graph:"only", graphTxt:"Customer → counterparty model transfer",
+   note:"Typologies need the full ledger; customer flags are rules that can't fire on a one-sided slice."},
+  {n:"S2", pr:"Skip", short:"GNN decision model", title:"GNN as a decision model for fraud, AML or attrition", graph:"only", graphTxt:"",
+   note:"Labels are scarce or rule-derived; 1-hop features already carry the signal; weak explainability."},
+  {n:"S3", pr:"Skip", short:"Modelled $ value", title:"Modelled dollar value for counterparties", graph:"enhanced", graphTxt:"",
+   note:"Visibility share is unknown; use the observed floor plus market-share scaling (#14)."},
+  {n:"S4", pr:"Skip", short:"Communities / rings / corridors", title:"Community detection, monthly ring/layering, standalone geo corridors", graph:"only", graphTxt:"",
+   note:"Expensive, hard to act on, high false positives, or better used as features elsewhere."}
+];
+
+/* ---------- helpers ---------- */
+const $ = s => document.querySelector(s);
+const meter = g => {
+  const on = g === "only" ? 2 : g === "enhanced" ? 1 : 0;
+  return `<span class="meter" aria-hidden="true"><i class="${on >= 1 ? "on" : ""}"></i><i class="${on >= 2 ? "on" : ""}"></i></span>`;
+};
+const gBadge = g => `<span class="bdg">${meter(g)}${GL[g]}</span>`;
+const dBadge = d => `<span class="bdg">Difficulty · ${d}</span>`;
+const gateBadge = it => (!it.gate || it.gate === "—") ? "" : `<span class="bdg g-${it.gt}" title="${GATES[it.gt] || ""}">${it.gate}</span>`;
+const chip = it => `<button type="button" class="mchip pr-${it.pr}" data-go="i-${it.n}"><b>${it.n}</b>${it.short}</button>`;
+const fchip = (f, need) => `<button type="button" class="fchip${need ? " need" : ""}" data-go="f-${f}">${f} ${FN[f]}</button>`;
+const main = IDEAS.filter(i => i.pr !== "Skip");
+
+/* ---------- stats ---------- */
+const statDefs = [
+  ["P1", "Do now"], ["P2", "Next"], ["P3", "Later / research"], ["F", "Foundations"], ["Skip", "Deprioritized"]
+];
+$("#stats").innerHTML = statDefs.map(([k, label]) => {
+  const n = k === "F" ? FOUND.length : IDEAS.filter(i => i.pr === k).length;
+  return `<div class="stat pr-${k}"><b>${n}</b><span>${k === "F" || k === "Skip" ? "" : k + " · "}${label}</span></div>`;
+}).join("");
+
+/* ---------- matrix ---------- */
+const HOT = {"P1|only": "Lead the graph story", "P1|none": "Fast wins"};
+(function buildMatrix() {
+  const rows = ["P1", "P2", "P3", "Skip"], cols = ["none", "enhanced", "only"];
+  let h = `<div class="mx-h corner"></div>` + cols.map(c => `<div class="mx-h col">${meter(c)} ${GL[c]}<small>${GD[c]}</small></div>`).join("");
+  rows.forEach(r => {
+    h += `<div class="mx-r"><span class="rowpill pr-${r}">${PR[r].short}</span></div>`;
+    cols.forEach(c => {
+      const items = IDEAS.filter(i => i.pr === r && i.graph === c);
+      const hot = HOT[r + "|" + c];
+      h += `<div class="mx-c${hot ? " hot" : ""}" data-label="${GL[c]}">${hot ? `<span class="tag">${hot}</span>` : ""}${items.map(chip).join("") || '<span class="nil">—</span>'}</div>`;
+    });
+  });
+  $("#mx").innerHTML = h;
+})();
+
+/* ---------- foundations ---------- */
+$("#fgrid").innerHTML = FOUND.map(f => {
+  const needBy = main.filter(i => (i.needs || []).includes(f.id));
+  const imp = main.filter(i => (i.improves || []).includes(f.id));
+  return `<article class="fcard pr-F" id="f-${f.id}">
+    <div class="fhead"><span class="fid">${f.id}</span><span class="ftag${f.req ? " req" : ""}">${f.req ? "Request now" : "Build · " + f.order}</span></div>
+    <h3>${f.title}</h3><p class="fs">${f.sub}</p>
+    <div class="badges">${gBadge(f.graph)}${dBadge(f.diff)}</div>
+    <dl class="kv"><dt>Graph</dt><dd>${f.graphTxt}</dd><dt>Data</dt><dd>${f.data}</dd>${f.gate !== "—" ? `<dt>Gate</dt><dd>${f.gate}</dd>` : ""}</dl>
+    <p class="note">${f.note}</p>
+    ${needBy.length ? `<div class="unl"><span>Needed by</span>${needBy.map(chip).join("")}</div>` : ""}
+    ${imp.length ? `<div class="unl"><span>Improves</span>${imp.map(chip).join("")}</div>` : ""}
+  </article>`;
+}).join("");
+
+/* ---------- dependency table ---------- */
+(function buildDeps() {
+  const rows = main.filter(i => (i.needs || []).length || (i.improves || []).length);
+  let h = `<thead><tr><th>Idea</th>${FOUND.map(f => `<th><b>${f.id}</b>${FN[f.id]}</th>`).join("")}</tr></thead><tbody>`;
+  rows.forEach(i => {
+    h += `<tr class="pr-${i.pr}"><td><a data-go="i-${i.n}"><span class="pri">${i.pr}</span>#${i.n} ${i.short}</a></td>` +
+      FOUND.map(f => {
+        if ((i.needs || []).includes(f.id)) return `<td><span class="dot" title="Needed">●</span></td>`;
+        if ((i.improves || []).includes(f.id)) return `<td><span class="dot" title="Improves it">○</span></td>`;
+        return `<td></td>`;
+      }).join("") + `</tr>`;
+  });
+  $("#dm").innerHTML = h + "</tbody>";
+})();
+
+/* ---------- filters + legend ---------- */
+$("#gfilters").insertAdjacentHTML("beforeend",
+  ["none", "enhanced", "only"].map(g => `<button class="fb" data-f="g" data-v="${g}" aria-pressed="false">${meter(g)}${GL[g]}</button>`).join(""));
+$("#legend").innerHTML = `<span>Gate:</span>` + Object.entries(GATES).map(([k, v]) => `<span class="bdg g-${k}">${v}</span>`).join("") +
+  `<span style="margin-left:6px">Foundations:</span><span class="fchip need" style="cursor:default">F#</span> needed <span class="fchip" style="cursor:default">F#</span> improves it`;
+
+/* ---------- idea cards ---------- */
+$("#ideas").innerHTML = ["P1", "P2", "P3", "Skip"].map(p => {
+  const items = IDEAS.filter(i => i.pr === p);
+  const cards = items.map(i => {
+    if (p === "Skip") {
+      return `<article class="card skip pr-Skip" id="i-${i.n}" data-pr="Skip" data-g="${i.graph}">
+        <header><span class="num">${i.n}</span><h3>${i.title}</h3><span class="pri">Skip</span></header>
+        <div class="badges">${gBadge(i.graph)}</div>
+        <p class="note"><b>Why:</b> ${i.note}</p></article>`;
+    }
+    const needs = i.needs || [], imp = i.improves || [];
+    const deps = (needs.length || imp.length)
+      ? `<div class="deps">${needs.length ? "Needs " + needs.map(f => fchip(f, true)).join("") : ""}${imp.length ? (needs.length ? "&nbsp; " : "") + "Improves with " + imp.map(f => fchip(f, false)).join("") : ""}</div>`
+      : "";
+    return `<article class="card pr-${p}" id="i-${i.n}" data-pr="${p}" data-g="${i.graph}">
+      <header><span class="num">${i.n}</span><h3>${i.title}${i.sub ? `<small>${i.sub}</small>` : ""}</h3><span class="pri">${p}</span></header>
+      <div class="badges">${gBadge(i.graph)}${dBadge(i.diff)}${gateBadge(i)}</div>
+      <dl class="kv"><dt>For</dt><dd>${i.who}</dd><dt>Graph</dt><dd>${i.graphTxt}</dd><dt>Data</dt><dd>${i.data}</dd></dl>
+      <p class="note">${i.note}</p>${deps}</article>`;
+  }).join("");
+  return `<section class="grp" data-pr="${p}">
+    <div class="grp-h"><span class="rowpill pr-${p}">${p}</span><h3>${PR[p].title}</h3><p>${PR[p].desc}</p></div>
+    <div class="cards">${cards}</div></section>`;
+}).join("");
+
+const st = {pr: "all", g: "all", q: ""};
+function apply() {
+  let n = 0;
+  document.querySelectorAll("#ideas .card").forEach(c => {
+    const ok = (st.pr === "all" || c.dataset.pr === st.pr) &&
+               (st.g === "all" || c.dataset.g === st.g) &&
+               (!st.q || c.textContent.toLowerCase().includes(st.q));
+    c.hidden = !ok; if (ok) n++;
+  });
+  document.querySelectorAll("#ideas .grp").forEach(g => { g.hidden = !g.querySelector(".card:not([hidden])"); });
+  $("#count").textContent = `${n} of ${IDEAS.length} shown`;
+  $("#empty").hidden = n > 0;
+}
+function setFilter(f, v) {
+  st[f] = v;
+  document.querySelectorAll(`.fb[data-f="${f}"]`).forEach(x => x.setAttribute("aria-pressed", String(x.dataset.v === v)));
+}
+function resetFilters() { setFilter("pr", "all"); setFilter("g", "all"); st.q = ""; $("#q").value = ""; apply(); }
+
+document.querySelectorAll(".fb").forEach(b => b.addEventListener("click", () => { setFilter(b.dataset.f, b.dataset.v); apply(); }));
+$("#q").addEventListener("input", e => { st.q = e.target.value.trim().toLowerCase(); apply(); });
+
+function goTo(id) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  if (el.hidden || (el.closest(".grp") && el.closest(".grp").hidden)) resetFilters();
+  el.scrollIntoView({behavior: "smooth", block: "center"});
+  el.classList.remove("flash"); void el.offsetWidth; el.classList.add("flash");
+}
+document.addEventListener("click", e => {
+  const t = e.target.closest("[data-go]");
+  if (t) { e.preventDefault(); goTo(t.dataset.go); }
+});
+
+apply();
+</script>
+</body>
+</html>

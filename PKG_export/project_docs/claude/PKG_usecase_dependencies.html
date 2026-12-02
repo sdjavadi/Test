@@ -1,0 +1,1064 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PKG Use-Case Dependencies</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#f5f6f8; --surface:#ffffff; --ink:#15202b; --muted:#5d6675; --faint:#8a93a3; --line:#e2e6ec;
+    --navy:#123a63; --orange:#e0661b; --ready:#16a34a;
+    --p1:#0f766e; --p1-bg:#e3f3f1; --p2:#2453c7; --p2-bg:#e8eefb; --p3:#6d3fc8; --p3-bg:#efe9fb;
+    --f:#9a6200; --f-bg:#fbf2e1; --b:#64748b; --b-bg:#eef2f6;
+    --own:#167a3f; --own-bg:#e5f5eb; --review:#b4520f; --review-bg:#fcefe3; --comp:#b0245f; --comp-bg:#fbe8f0;
+    --internal:#475569; --internal-bg:#eef1f5;
+  }
+  *{box-sizing:border-box}
+  [hidden]{display:none !important}
+  body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "IBM Plex Sans",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased}
+  .wrap{max-width:1580px;margin:0 auto;padding:30px 20px 56px}
+  button{font:inherit;color:inherit}
+
+  /* Header */
+  .eyebrow{font:500 12px/1.4 "IBM Plex Mono",ui-monospace,monospace;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
+  h1{font-size:31px;line-height:1.15;margin:8px 0 8px;letter-spacing:-.01em}
+  .lede{font-size:16.5px;color:var(--muted);max-width:860px;margin:0}
+  .stats{display:flex;flex-wrap:wrap;gap:10px;margin-top:18px}
+  .stat{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:8px 14px;min-width:112px}
+  .stat b{display:block;font-size:23px;line-height:1.15;color:var(--c,var(--ink))}
+  .stat span{font-size:12.5px;color:var(--muted)}
+
+  /* Toolbar */
+  .bar{position:sticky;top:0;z-index:6;background:rgba(245,246,248,.96);backdrop-filter:blur(6px);margin-top:22px;padding:10px 0;display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;border-bottom:1px solid var(--line)}
+  .fg{display:flex;gap:4px;align-items:center;flex-wrap:wrap}
+  .fl{font-size:12px;color:var(--muted);margin-right:4px;font-weight:600}
+  .fb{font-size:13px;font-weight:500;line-height:1.2;border:1px solid var(--line);background:var(--surface);padding:6px 11px;border-radius:999px;cursor:pointer;display:inline-flex;align-items:center;gap:6px}
+  .fb[aria-pressed="true"]{background:var(--navy);color:#fff;border-color:var(--navy)}
+  .fb .dot{width:8px;height:8px;border-radius:50%;background:var(--c)}
+  .tg{display:inline-flex;align-items:center;gap:6px;font-size:13px;cursor:pointer;user-select:none}
+  .tg input{accent-color:var(--navy);width:15px;height:15px;margin:0}
+  #q{font:inherit;font-size:14px;padding:6px 10px;border:1px solid var(--line);border-radius:8px;min-width:190px;background:var(--surface)}
+  .zm{display:flex;gap:4px;margin-left:auto}
+  .zm button{border:1px solid var(--line);background:var(--surface);border-radius:8px;min-width:34px;height:32px;cursor:pointer;font-size:15px;font-weight:600;padding:0 10px}
+  .zm button:hover,.fb:hover{border-color:#b9c2cf}
+  .hint{font-size:12.5px;color:var(--muted);margin:8px 0 0}
+
+  /* Main */
+  .main{display:grid;grid-template-columns:minmax(0,1fr) 350px;gap:16px;align-items:start;margin-top:12px}
+  .gwrap{position:relative;background:var(--surface);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+  #svg{display:block;width:100%;height:700px;user-select:none;-webkit-user-select:none;touch-action:pan-y;cursor:grab;font-family:"IBM Plex Sans",system-ui,sans-serif}
+  #svg.dragging{cursor:grabbing}
+  .legend{display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center;font-size:12.5px;color:var(--muted);padding:10px 14px;border-top:1px solid var(--line);background:#fbfbfc}
+  .lg{display:inline-flex;align-items:center;gap:6px}
+  .lg svg{display:block}
+
+  /* SVG styles */
+  .band{fill:#f7f8fa}
+  .band.alt{fill:#f2f4f7}
+  .ch-t{font-size:13px;font-weight:700;fill:var(--ink)}
+  .ch-s{font-size:11px;fill:var(--muted)}
+  .e{fill:none;stroke:#98a3b4;stroke-width:1.5;transition:opacity .15s}
+  .e.fb{stroke:#c3cbd6}
+  .e.i{stroke:#b3bcc9;stroke-dasharray:5 4;stroke-width:1.3}
+  .e.up{stroke:var(--navy);stroke-width:2.3;opacity:1}
+  .e.down{stroke:var(--orange);stroke-width:2.3;opacity:1}
+  .e.fade{opacity:.07}
+  .hit{fill:none;stroke:transparent;stroke-width:11;cursor:help}
+  .node{cursor:pointer;transition:opacity .15s}
+  .node .nbox{fill:#fff;stroke:#d3d9e1;stroke-width:1.2}
+  .node.k-built .nbox{fill:var(--b-bg);stroke:#cbd3dd}
+  .node.k-found .nbox{fill:#fffaf1;stroke:#e3c48a}
+  .node.k-input .nbox{fill:#fff;stroke:#c99a3c;stroke-dasharray:4 3}
+  .node:hover .nbox{stroke:#7c8899}
+  .node .nt{font-size:12.5px;font-weight:600;fill:var(--ink)}
+  .node .nm{font-size:11px;fill:var(--muted)}
+  .node .bt{font-size:11px;font-weight:700;fill:#fff;text-anchor:middle;dominant-baseline:central}
+  .node .bt.mono{font-family:"IBM Plex Mono",ui-monospace,monospace;font-size:10.5px}
+  .node.fade{opacity:.2}
+  .node.up .nbox{stroke:var(--navy);stroke-width:2}
+  .node.down .nbox{stroke:var(--orange);stroke-width:2}
+  .node.focus .nbox{stroke:var(--ink);stroke-width:2.2}
+  .node.sel .nbox{stroke:var(--navy);stroke-width:3;fill:#eaf0f8}
+  .node.match .nbox{stroke:var(--orange);stroke-width:2.6}
+  .node:focus{outline:none}
+  .node:focus-visible .nbox{stroke:var(--navy);stroke-width:3}
+  .rdot{fill:var(--ready);stroke:#fff;stroke-width:1.5}
+
+  .tip{position:fixed;z-index:20;pointer-events:none;background:#15202b;color:#fff;font-size:12.5px;line-height:1.4;padding:7px 10px;border-radius:8px;max-width:300px;box-shadow:0 6px 18px rgba(0,0,0,.18)}
+  .tip b{font-weight:600}
+  .tip .tt{display:inline-block;font-size:11px;padding:1px 6px;border-radius:999px;background:rgba(255,255,255,.16);margin-left:4px}
+
+  /* Panel */
+  .panel{position:sticky;top:70px;max-height:calc(100vh - 86px);overflow:auto;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:16px 16px 18px}
+  .panel h2{font-size:18px;line-height:1.25;margin:0}
+  .panel h3{font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin:18px 0 8px}
+  .panel p{margin:6px 0 0;font-size:14px}
+  .panel ol{margin:0;padding-left:18px;font-size:14px}
+  .panel ol li{margin:4px 0}
+  .psub{color:var(--muted);font-size:13.5px !important;margin-top:2px !important}
+  .ph{display:flex;gap:12px;align-items:flex-start}
+  .pk{font-size:12px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.05em}
+  .bb{flex:none;display:grid;place-items:center;min-width:36px;height:36px;border-radius:10px;color:#fff;font-weight:700;font-size:14px;padding:0 6px}
+  .close{margin-left:auto;flex:none;border:1px solid var(--line);background:var(--surface);border-radius:8px;padding:3px 9px;font-size:12.5px;cursor:pointer;color:var(--muted)}
+  .st{margin-top:12px;font-size:13.5px;border-radius:9px;padding:8px 10px;display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+  .st-ready{background:#e8f6ed;color:#14653a}
+  .st-wait{background:#fdf1e7;color:#8a3f0c}
+  .st-built{background:var(--b-bg);color:#334155}
+  .st-req{background:#e2f3f7;color:#0d5d74}
+  .st b{margin-right:2px}
+  .st .chips{flex-basis:100%}
+  .badges{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+  .bdg{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:500;padding:3px 9px;border-radius:999px;background:#f0f2f5;border:1px solid var(--line)}
+  .g-own{background:var(--own-bg);color:var(--own);border-color:transparent}
+  .g-review{background:var(--review-bg);color:var(--review);border-color:transparent}
+  .g-comp{background:var(--comp-bg);color:var(--comp);border-color:transparent}
+  .g-internal{background:var(--internal-bg);color:var(--internal);border-color:transparent}
+  .meter{display:inline-flex;gap:2px}
+  .meter i{width:11px;height:7px;border-radius:2px;background:#d7dce4}
+  .meter i.on{background:var(--navy)}
+  .note{margin-top:10px !important;background:#f7f8fa;border-radius:8px;padding:8px 10px;font-size:13.5px !important}
+  .kv{font-size:13px;color:var(--muted);margin-top:8px !important}
+  .kv b{color:var(--ink);font-weight:600}
+  ul.rel{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+  ul.rel li{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;font-size:13px;color:var(--muted)}
+  .rt{font-size:11px;font-weight:600;padding:1px 7px;border-radius:999px;background:#eef1f5;color:#475569}
+  .rt.n{background:#fdeee3;color:#a4470f}
+  .lands{margin-top:12px;font-size:13.5px;border-left:3px solid var(--navy);padding:2px 0 2px 10px}
+  .chain{margin-top:14px;font-size:12.5px;color:var(--muted);border-top:1px solid var(--line);padding-top:10px}
+  .chips{display:flex;flex-wrap:wrap;gap:6px}
+  .pc{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:3px 10px 3px 3px;font-size:12.5px;font-weight:500;cursor:pointer;text-align:left;line-height:1.25}
+  .pc:hover{border-color:#9aa5b5}
+  .pc i{font-style:normal;flex:none;display:inline-grid;place-items:center;min-width:20px;height:20px;border-radius:999px;color:#fff;font-size:10.5px;font-weight:700;padding:0 4px}
+  .ub{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(60px,1fr) 40px;gap:8px;align-items:center;width:100%;border:0;background:none;padding:4px 2px;cursor:pointer;text-align:left;border-radius:8px}
+  .ub:hover{background:#f4f6f9}
+  .ub-l{font-size:13px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .ub-bar{display:flex;height:10px;background:#f0f2f5;border-radius:999px;overflow:hidden}
+  .ub-bar .h{background:var(--navy)}
+  .ub-bar .s{background:#a9bad0}
+  .ub-n{font-size:12.5px;color:var(--muted);text-align:right;font-variant-numeric:tabular-nums}
+  .ub-key{display:flex;gap:14px;font-size:12px;color:var(--muted);margin:2px 0 8px}
+  .ub-key span{display:inline-flex;align-items:center;gap:5px}
+  .ub-key i{width:12px;height:8px;border-radius:2px;display:inline-block}
+  .grp-l{font-size:12px;font-weight:600;color:var(--muted);margin:10px 0 6px}
+  footer{margin-top:40px;padding-top:14px;border-top:1px solid var(--line);color:var(--muted);font-size:13px}
+  footer p{margin:4px 0}
+
+  @media (max-width:1100px){
+    .main{grid-template-columns:1fr}
+    .panel{position:static;max-height:none}
+    #svg{touch-action:none}
+  }
+  @media (max-width:640px){
+    h1{font-size:25px}
+    .zm{margin-left:0}
+    #q{flex:1;min-width:0}
+    .ub{grid-template-columns:minmax(0,1.6fr) minmax(50px,1fr) 38px}
+  }
+  @media print{
+    body{background:#fff}
+    .bar,.hint{display:none}
+    .main{grid-template-columns:1fr}
+    .panel{position:static;max-height:none}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="eyebrow">Payment Knowledge Graph (PKG) · DSI · Companion to the opportunity map · October 2026</div>
+    <h1>How the PKG use cases depend on each other</h1>
+    <p class="lede">From left to right: what's built today, the foundations to build or request, use cases that need only data, and use cases that build on another use case. Click any box to trace what it needs and what it unlocks.</p>
+    <div class="stats" id="stats"></div>
+  </header>
+
+  <div class="bar">
+    <div class="fg" id="focus"><span class="fl">Focus</span></div>
+    <label class="tg"><input type="checkbox" id="hard"> Hard dependencies only</label>
+    <label class="tg"><input type="checkbox" id="built" checked> Show built assets</label>
+    <input type="search" id="q" placeholder="Find a box…" aria-label="Find a box">
+    <div class="zm">
+      <button type="button" id="zo" aria-label="Zoom out">−</button>
+      <button type="button" id="zi" aria-label="Zoom in">+</button>
+      <button type="button" id="zf">Fit</button>
+    </div>
+  </div>
+  <p class="hint">Click a box to trace it · Ctrl/⌘ + scroll, pinch, or +/− to zoom · drag to pan · Esc to clear</p>
+
+  <div class="main">
+    <div>
+      <div class="gwrap" id="gwrap">
+        <svg id="svg" role="img" aria-label="Dependency graph of PKG use cases"></svg>
+        <div class="legend" id="legend"></div>
+      </div>
+    </div>
+    <aside class="panel" id="panel" aria-live="polite"></aside>
+  </div>
+
+  <footer>
+    <p>Numbers #1–#23 match the PKG opportunity map. Ideas marked Skip there are left out, since nothing depends on them.</p>
+    <p><b>Needs</b> = can't be done (or validated) without it. <b>Improves</b> = works without it, better with it. "Ready now" means every hard prerequisite, followed through the chain, is already built.</p>
+    <p>For internal use · PNC Treasury Management · DSI</p>
+  </footer>
+</div>
+<div class="tip" id="tip" hidden></div>
+
+<script>
+/* ======================= DATA ======================= */
+const NODES = [
+  // Built today
+  {id:"B1", kind:"built", label:"Edge tables", meta:"Built · daily + monthly",
+   desc:"Daily and monthly customer ↔ counterparty edges, 2024-01 → 2026-08, with 5C/6C duplicates removed."},
+  {id:"B2", kind:"built", label:"Entity map + canonical FI", meta:"Built",
+   desc:"pkg_cpty_entity_map_v2 merges counterparty accounts into entities; pkg_fi_canonical gives clean bank names, including merger renames."},
+  {id:"B3", kind:"built", label:"Customer metrics v3", meta:"Built · 32 months",
+   desc:"Monthly customer metrics (v3 tables): rails, counterparty types, on-us share, self-transfer bank metrics, NAICS."},
+  {id:"B4", kind:"built", label:"Counterparty metrics", meta:"Built",
+   desc:"pkg_cpty_metrics_monthly: monthly metrics for eligible counterparties."},
+  {id:"B5", kind:"built", label:"Deposit balances", meta:"Available",
+   desc:"Deposit data linked to customers (cust_pwr_id ↔ customer_pwr_id)."},
+  {id:"B6", kind:"built", label:"Attrition model (m4)", meta:"Built · prototype app",
+   desc:"Model 4 on v3 metrics, with a Streamlit prototype and an RM-facing brief."},
+  {id:"B7", kind:"built", label:"TPPP finder", meta:"Prototype",
+   desc:"Spots look-alikes of registered TPPP clients."},
+  {id:"B8", kind:"built", label:"Ego-network view", meta:"Built",
+   desc:"Built separately; planned to merge with the other apps into one product."},
+
+  // Foundations & inputs
+  {id:"F1", kind:"found", label:"Periodicity metrics", meta:"Build · 1st", title:"Periodicity metrics", sub:"Cadence, timing, recurring relationships",
+   graph:"none", diff:"Medium", desc:"Own table keyed mdm_id × month. EDA notebook built; thresholds pending."},
+  {id:"F2", kind:"found", label:"Geo metrics", meta:"Build · 2nd", title:"Geo metrics", sub:"Customer side + counterparty locate()",
+   graph:"enhanced", diff:"Medium", gate:"Fair-lending view for geography-routed uses", gt:"review",
+   desc:"Emit cell + radius + probability, never a bare point. Method ready (locatability v3); FI-registry validation pending."},
+  {id:"F3", kind:"found", label:"Network metrics", meta:"Build · 3rd", title:"Network metrics", sub:"Customer and counterparty, quarterly snapshots",
+   graph:"only", diff:"Med–High", desc:"Hubs excluded via hub_tier 2/3; reuse the ablation ladder."},
+  {id:"F4", kind:"found", label:"Cash transactions", meta:"Request access", title:"Cash deposits and withdrawals", sub:"TM customers",
+   graph:"none", diff:"Medium", gate:"Data-owner access", gt:"internal",
+   desc:"Closes the fraud module's biggest blind spot: cash in → wire out is invisible today.",
+   lands:"Fraud module (cash in → wire out) and attrition (cash moving to another bank)."},
+  {id:"F5", kind:"found", label:"Product holdings & usage", meta:"Request access", title:"Product holdings and usage", sub:"Per customer",
+   graph:"none", diff:"Low–Med", gate:"Data-owner access", gt:"internal",
+   desc:"Keep holding, usage volume and start date: held-but-unused is a signal, and start dates enable the diffusion test."},
+  {id:"X1", kind:"input", label:"Fraud-claim labels", meta:"Request · fraud ops", title:"Fraud-claim labels", sub:"Input to request",
+   desc:"Fraud claims and unauthorized ACH returns (R10/R29), if the source carries returns."},
+
+  // Use cases
+  {id:"U1", kind:"use", n:1, pr:"P1", label:"Deposit leakage", title:"Deposit leakage / repatriation list", graph:"none", diff:"Low",
+   gate:"Client's own data", gt:"own", who:"TM Sales, RMs",
+   note:"Recurring dollars to own-name accounts at other banks, ranked. Outflows to brokerages or TreasuryDirect point to liquidity products."},
+  {id:"U2", kind:"use", n:2, pr:"P1", label:"Payee consensus", title:"Payee consensus fraud check", sub:"BEC / vendor bank-account change", graph:"only", diff:"Medium",
+   gate:"Cross-client data check", gt:"review", who:"Fraud ops, TM product",
+   note:"A real bank move happens for all payers at once; fraud shows up for one payer. Same-name merges at ent_l2 create false divergence.",
+   lands:"Fraud ops alerts; later, supplier bank-change alerts in the TM portal (#22)."},
+  {id:"U3", kind:"use", n:3, pr:"P1", label:"Product whitespace", title:"Product whitespace from rails and counterparty types", graph:"enhanced", diff:"Low",
+   gate:"Client's own data", gt:"own", who:"TM product, Sales",
+   note:"Check payables → payables automation · check receivables → lockbox/RDC · card settlements → Merchant Services · recurring wires → RTP."},
+  {id:"U4", kind:"use", n:4, pr:"P1", label:"RM client card", title:"RM client card + value ledger", graph:"enhanced", diff:"Medium",
+   gate:"Inherits from components", gt:"internal", who:"RMs, DSI leadership",
+   note:"Attrition, leakage, whitespace, competitor banks and ego network on one card. 90-day pilot with one RM team, outcomes tracked.",
+   lands:"The merged RM-facing product."},
+  {id:"U5", kind:"use", n:5, pr:"P1", label:"Counterparty NAICS", title:"Counterparty NAICS imputation", sub:"Trained on customers, view-matched", graph:"only", diff:"Medium",
+   gate:"Prospecting review for prospect use", gt:"review", who:"Prospect Finder, fraud peer groups, TPPP",
+   note:"Staircase: prior → propagation → GBM → GNN only if headroom remains. Group folds by master power id; naics_imputed stays a separate column.",
+   lands:"Prospect Finder filters, TPPP finder, fraud-module peer groups."},
+  {id:"U6", kind:"use", n:6, pr:"P2", label:"Credit early warning", title:"Credit early warning from payments", graph:"enhanced", diff:"Med–High",
+   gate:"Credit-side ownership", gt:"internal", who:"Credit Risk",
+   note:"Days-to-pay drift on suppliers, losing top buyers, merchant cash advance debits, falling cash deposits. Likely the largest dollar value."},
+  {id:"U7", kind:"use", n:7, pr:"P2", label:"Shock exposure", title:"Shock exposure queries", sub:"“Who is exposed to X”", graph:"only", diff:"Low–Med",
+   gate:"Internal use", gt:"internal", who:"Credit, Risk, leadership",
+   note:"By counterparty, bank, industry, and region once F2 lands. Demo: Change Healthcare replay (Feb 2024)."},
+  {id:"U8", kind:"use", n:8, pr:"P2", label:"Product propensity", title:"Product propensity", sub:"Lookalikes + adoption diffusion", graph:"enhanced", diff:"Medium",
+   gate:"Client's own data", gt:"own", who:"TM product, Sales",
+   note:"RTP and request-for-pay are network products: a client whose counterparties adopt should be likelier to adopt."},
+  {id:"U9", kind:"use", n:9, pr:"P2", label:"Idle cash → liquidity", title:"Idle cash → liquidity products", graph:"none", diff:"Low–Med",
+   gate:"Client's own data", gt:"own", who:"Liquidity, TM Sales",
+   note:"Balance minus predicted 30-day outflows. High and steady → sweep, ICS, money market; thin and volatile → credit line."},
+  {id:"U10", kind:"use", n:10, pr:"P2", label:"Cash-intensive view", title:"Cash-intensive business view", graph:"none", diff:"Medium",
+   gate:"Own data for sales; Compliance-owned for AML", gt:"comp", who:"Sales; AML separately",
+   note:"Sales: smart safes, cash vault, merchant services. AML: deposits split under the reporting threshold, cash in → wire out. Two separate outputs.",
+   lands:"The AML side goes to the fraud module, owned by Compliance."},
+  {id:"U11", kind:"use", n:11, pr:"P2", label:"Network value score", title:"Network value / on-us anchor score", graph:"enhanced", diff:"Medium",
+   gate:"Client's own data", gt:"own", who:"RMs, attrition queue",
+   note:"How much of a client's flow stays inside PNC, and how many PNC clients transact with it.",
+   lands:"Orders the attrition queue: losing an anchor puts its partners' on-us flows at risk."},
+  {id:"U12", kind:"use", n:12, pr:"P2", label:"Merger disruption", title:"Merger-disruption prospecting", graph:"none", diff:"Low",
+   gate:"Prospecting review", gt:"review", who:"TM Sales",
+   note:"Counterparties and client-owned accounts at banks in conversion (Comerica → Fifth Third, Cadence/Veritex → Huntington, Webster → Santander).",
+   lands:"Prospect Finder."},
+  {id:"U13", kind:"use", n:13, pr:"P2", label:"“Pays like” mismatch", title:"“Pays like what it says” mismatch", graph:"only", diff:"Medium",
+   gate:"Compliance-owned", gt:"comp", who:"Compliance, TPPP Task 1",
+   note:"Confident disagreement with the record is the product: declared industry vs behaviour, registered address vs flow-implied location.",
+   lands:"TPPP finder (Task 1) and KYC review."},
+  {id:"U14", kind:"use", n:14, pr:"P2", label:"Cpty location, size, type", title:"Counterparty location, size band, entity type", graph:"only", diff:"Medium",
+   gate:"Prospecting review; fair-lending view", gt:"review", who:"Prospect Finder",
+   note:"Size as a band, not dollars: scale visible flow by PNC's market share where its payers sit (FDIC SOD).",
+   lands:"Prospect Finder."},
+  {id:"U15", kind:"use", n:15, pr:"P2", label:"Growth split", title:"Growth split", sub:"Same payers paying more vs new payers", graph:"none", diff:"Low",
+   gate:"Prospecting review", gt:"review", who:"Prospect Finder",
+   note:"Separates real growth from PNC client churn; makes “Growing fast” honest.", lands:"Prospect Finder."},
+  {id:"U16", kind:"use", n:16, pr:"P2", label:"B2B payments nowcast", title:"B2B payments nowcast by NAICS × region", graph:"none", diff:"Low–Med",
+   gate:"Internal use", gt:"internal", who:"Credit portfolio, Strategy",
+   note:"An activity index built from data nobody else has."},
+  {id:"U17", kind:"use", n:17, pr:"P3", label:"Embedding lift test", title:"Embedding lift test", graph:"only", diff:"Medium",
+   gate:"—", who:"DSI",
+   note:"Add per-snapshot embeddings to attrition m4, NAICS GBM, TPPP, product propensity. No lift anywhere settles the GNN question with evidence.",
+   lands:"A yes/no answer on whether GNN work is worth it at current coverage."},
+  {id:"U18", kind:"use", n:18, pr:"P3", label:"Co-payee GNN", title:"Co-payee GNN", sub:"Bipartite, edge-aware, attention", graph:"only", diff:"High",
+   gate:"Same as enrichment", gt:"review", who:"Counterparty enrichment",
+   note:"Uses amount, rail and cadence on edges. Needs attention or learned weights, not mean aggregation."},
+  {id:"U19", kind:"use", n:19, pr:"P3", label:"Contagion test", title:"Contagion test", sub:"Counterparty change → customer drift", graph:"only", diff:"Medium",
+   gate:"—", who:"Attrition",
+   note:"m5's network features were this test; their lift over m4 is the answer."},
+  {id:"U20", kind:"use", n:20, pr:"P3", label:"Market map", title:"Payment-network market map", graph:"enhanced", diff:"Medium",
+   gate:"Prospecting review; fair-lending / CRA view", gt:"review", who:"Strategy, regional Sales",
+   note:"Where clients' counterparties cluster, inside and outside the footprint."},
+  {id:"U21", kind:"use", n:21, pr:"P3", label:"Cpty-native fraud", title:"Counterparty-native fraud signals", graph:"enhanced", diff:"Medium",
+   gate:"Compliance-owned; never in the prospect app", gt:"comp", who:"Fraud ops",
+   note:"Mule-like accounts (new, many unrelated payers, short-lived) plus payee consensus."},
+  {id:"U22", kind:"use", n:22, pr:"P3", label:"Client-facing insights", title:"Client-facing insights in TM portal", graph:"enhanced", diff:"High",
+   gate:"Client-facing review", gt:"review", who:"TM product, clients",
+   note:"Supplier bank-change alerts, peer benchmarks, cash forecasting."},
+  {id:"U23", kind:"use", n:23, pr:"P3", label:"Counterparty directory", title:"Counterparty directory as an enterprise asset", graph:"enhanced", diff:"Medium",
+   gate:"Per consumer", gt:"internal", who:"Other lines of business",
+   note:"Packaging of existing work: entity map, canonical FI, locatability."}
+];
+
+// [source, target, n = needs | i = improves, why]
+const RAW_EDGES = [
+  ["B1","F1","n","Daily edges give the payment dates"],
+  ["B1","F2","n","Payer edges locate counterparties"],
+  ["B1","F3","n","The edges are the network"],
+  ["B2","F2","n","Canonical FI pins counterparty banks"],
+  ["B2","F3","n","Entity map merges counterparty nodes"],
+
+  ["B3","U1","n","Self-transfer bank metrics"],
+  ["B1","U2","n","Daily edges show when the account switched"],
+  ["B2","U2","n","Defines the payee and its bank"],
+  ["X1","U2","n","Backtest before anyone acts on alerts"],
+  ["F1","U2","i","Off-cycle timing sharpens the alert"],
+  ["B3","U3","n","Rail mix and counterparty types"],
+  ["F5","U3","n","Exclude products clients already hold"],
+  ["B6","U4","n","Attrition risk on the card"],
+  ["B8","U4","n","Ego network on the card"],
+  ["U1","U4","n","Leakage on the card"],
+  ["U3","U4","n","Whitespace on the card"],
+  ["U11","U4","i","Anchor score on the card"],
+  ["F3","U4","i","Network role on the card"],
+  ["F4","U4","i","Cash profile on the card"],
+  ["F5","U4","i","Products held on the card"],
+  ["B3","U5","n","Customer NAICS are the training labels"],
+  ["B2","U5","n","Name-matched counterparties for validation"],
+  ["F1","U5","i","Cadence as a feature"],
+
+  ["F1","U6","n","Days-to-pay drift on suppliers"],
+  ["F4","U6","i","Falling cash revenue"],
+  ["B1","U7","n","Reverse traversal over edges"],
+  ["F2","U7","i","Regional shocks such as storms"],
+  ["U5","U7","i","Exposure to an industry beyond PNC clients"],
+  ["F5","U8","n","Adoption labels and start dates"],
+  ["U3","U8","i","Rule signals become features"],
+  ["B5","U9","n","Deposit balances"],
+  ["F1","U9","n","Predicted 30-day outflows"],
+  ["U1","U9","i","Brokerage outflows point to the same pitch"],
+  ["F4","U10","n","Cash deposits and withdrawals"],
+  ["B3","U11","n","On-us share"],
+  ["F3","U11","i","How many PNC clients depend on it"],
+  ["B2","U12","n","Canonical FI encodes the bank mergers"],
+  ["B4","U12","n","Counterparties at the merging banks"],
+  ["U5","U13","n","Behaviour-implied industry"],
+  ["F2","U13","n","Registered vs flow-implied location"],
+  ["F2","U14","n","Counterparty location from locate()"],
+  ["B4","U14","n","Visible flow for the size band"],
+  ["B4","U15","n","Payers per counterparty per month"],
+  ["B3","U16","n","Customer NAICS and monthly flows"],
+  ["F2","U16","i","Adds the region dimension"],
+  ["U5","U16","i","Adds counterparty-side industries"],
+
+  ["F3","U17","n","Snapshots to embed"],
+  ["B6","U17","n","Attrition m4 as a testbed"],
+  ["U5","U17","i","NAICS GBM as a testbed"],
+  ["B7","U17","i","TPPP finder as a testbed"],
+  ["F5","U17","i","Product labels as a target"],
+  ["U5","U18","n","Staircase first; GNN only if headroom remains"],
+  ["F1","U18","i","Cadence on edges"],
+  ["B6","U19","n","m4 vs m5 settles it"],
+  ["B4","U19","n","Counterparty change events"],
+  ["F2","U20","n","Where counterparties cluster"],
+  ["X1","U21","n","Fraud labels at the counterparty level"],
+  ["U2","U21","i","Consensus divergence as a signal"],
+  ["U2","U22","n","Supplier bank-change alerts"],
+  ["F1","U22","i","Cash forecasting"],
+  ["B3","U22","i","Peer benchmarks"],
+  ["B2","U23","n","Entity map + canonical FI are the directory"],
+  ["F2","U23","i","Adds locatability"]
+];
+
+/* ======================= MODEL ======================= */
+const NS = "http://www.w3.org/2000/svg";
+const W = 200, H = 44, PITCH = 300;
+const PRC = {P1:"#0f766e", P2:"#2453c7", P3:"#6d3fc8"};
+const KC = {built:"#64748b", found:"#9a6200", input:"#9a6200"};
+const GL = {none:"Not graph", enhanced:"Graph-enhanced", only:"Graph-only"};
+const KIND = {built:"Built today", found:"Foundation", input:"Input to request", use:"Use case"};
+const KRANK = {built:0, found:1, input:2, use:3};
+
+const N = {};
+NODES.forEach((n, i) => { n.idx = i; N[n.id] = n; });
+const EDGES = RAW_EDGES.map(([s, t, type, why]) => ({s, t, type, why}));
+const P = {}, S = {};
+NODES.forEach(n => { P[n.id] = []; S[n.id] = []; });
+EDGES.forEach(e => {
+  if (!N[e.s] || !N[e.t]) { console.error("Unknown node in edge", e); return; }
+  P[e.t].push(e); S[e.s].push(e);
+});
+
+const st = {sel:null, hover:null, focus:"all", hard:false, built:true, q:""};
+const nodeVis = n => st.built || n.kind !== "built";
+const edgeVis = e => (!st.hard || e.type === "n") && (st.built || N[e.s].kind !== "built");
+
+function walk(starts, dir, needsOnly, useVis) {
+  const seen = new Set(), stack = [...starts];
+  while (stack.length) {
+    const u = stack.pop();
+    for (const e of (dir === "up" ? P[u] : S[u])) {
+      if (needsOnly && e.type !== "n") continue;
+      if (useVis && !edgeVis(e)) continue;
+      const v = dir === "up" ? e.s : e.t;
+      if (!seen.has(v)) { seen.add(v); stack.push(v); }
+    }
+  }
+  return seen;
+}
+const byOrder = (a, b) => (KRANK[N[a].kind] - KRANK[N[b].kind]) || (N[a].idx - N[b].idx);
+
+// Ready now: every hard prerequisite (followed through the chain) is built
+const READY = new Set(NODES.filter(n => n.kind === "use" &&
+  [...walk([n.id], "up", true, false)].every(x => N[x].kind === "built")).map(n => n.id));
+
+/* ======================= LAYOUT (layered, Sugiyama-style) ======================= */
+let LAYERS, TOP, BOT, NCOL;
+(function layout() {
+  // Columns: built 0, foundations/inputs 1, use cases 2 + depth among use cases
+  const depth = {};
+  const d = id => {
+    if (depth[id] != null) return depth[id];
+    depth[id] = 0;
+    let m = 0;
+    for (const e of P[id]) if (N[e.s].kind === "use") m = Math.max(m, d(e.s) + 1);
+    return (depth[id] = m);
+  };
+  NODES.forEach(n => n.col = n.kind === "built" ? 0 : n.kind === "use" ? 2 + d(n.id) : 1);
+  NCOL = Math.max(...NODES.map(n => n.col)) + 1;
+  const layers = Array.from({length: NCOL}, () => []);
+  const make = o => { layers[o.col].push(o); return o; };
+  const link = (a, b, w) => { a.succs.push({el: b, w}); b.preds.push({el: a, w}); };
+
+  const prRank = n => n.pr ? +n.pr[1] : 0;
+  NODES.slice().sort((a, b) => (prRank(a) - prRank(b)) || (a.idx - b.idx))
+    .forEach(n => { n.el = make({real: true, col: n.col, h: H, preds: [], succs: [], node: n}); });
+
+  // Dummy nodes for edges that span more than one column
+  EDGES.forEach(e => {
+    const a = N[e.s].el, b = N[e.t].el, w = e.type === "n" ? 2 : 1;
+    e.chain = [a];
+    let prev = a;
+    for (let c = a.col + 1; c < b.col; c++) {
+      const dm = make({real: false, col: c, h: 0, preds: [], succs: []});
+      link(prev, dm, w); e.chain.push(dm); prev = dm;
+    }
+    link(prev, b, w); e.chain.push(b);
+  });
+
+  const setPos = () => layers.forEach(l => l.forEach((el, i) => el.pos = i));
+  setPos();
+  const crossPair = k => {
+    const segs = [];
+    layers[k].forEach(el => el.succs.forEach(s => segs.push([el.pos, s.el.pos, s.w])));
+    let c = 0;
+    for (let i = 0; i < segs.length; i++)
+      for (let j = i + 1; j < segs.length; j++)
+        if ((segs[i][0] - segs[j][0]) * (segs[i][1] - segs[j][1]) < 0) c += segs[i][2] * segs[j][2];
+    return c;
+  };
+  const cross = () => { let c = 0; for (let k = 0; k < NCOL - 1; k++) c += crossPair(k); return c; };
+  const bary = (el, side) => {
+    const nb = el[side];
+    if (!nb.length) return el.pos;
+    let s = 0, w = 0;
+    nb.forEach(o => { s += o.el.pos * o.w; w += o.w; });
+    return s / w;
+  };
+  const sortLayer = (k, side) => {
+    const l = layers[k], b = new Map(l.map(el => [el, bary(el, side)]));
+    l.sort((x, y) => (b.get(x) - b.get(y)) || (x.pos - y.pos));
+    l.forEach((el, i) => el.pos = i);
+  };
+  let best = cross(), snap = layers.map(l => l.slice());
+  for (let it = 0; it < 40; it++) {
+    if (it % 2 === 0) for (let k = 1; k < NCOL; k++) sortLayer(k, "preds");
+    else for (let k = NCOL - 2; k >= 0; k--) sortLayer(k, "succs");
+    const c = cross();
+    if (c < best) { best = c; snap = layers.map(l => l.slice()); }
+  }
+  snap.forEach((l, k) => { layers[k] = l; });
+  setPos();
+  // Transpose: swap neighbours while it lowers crossings
+  const local = k => (k > 0 ? crossPair(k - 1) : 0) + (k < NCOL - 1 ? crossPair(k) : 0);
+  for (let pass = 0; pass < 4; pass++) {
+    let improved = false;
+    for (let k = 0; k < NCOL; k++) {
+      const l = layers[k];
+      for (let i = 0; i < l.length - 1; i++) {
+        const before = local(k);
+        [l[i], l[i + 1]] = [l[i + 1], l[i]]; l[i].pos = i; l[i + 1].pos = i + 1;
+        if (local(k) < before) improved = true;
+        else { [l[i], l[i + 1]] = [l[i + 1], l[i]]; l[i].pos = i; l[i + 1].pos = i + 1; }
+      }
+    }
+    if (!improved) break;
+  }
+
+  // Vertical positions: pull each element toward its neighbours, keep order and spacing (isotonic fit)
+  const sep = (a, b) => a.h / 2 + b.h / 2 + (a.real && b.real ? 16 : (a.real || b.real) ? 10 : 6);
+  const pava = (t, w) => {
+    const bl = [];
+    for (let i = 0; i < t.length; i++) {
+      bl.push({v: t[i], w: w[i], n: 1});
+      while (bl.length > 1 && bl[bl.length - 2].v > bl[bl.length - 1].v) {
+        const b = bl.pop(), a = bl.pop(), ww = a.w + b.w;
+        bl.push({v: (a.v * a.w + b.v * b.w) / ww, w: ww, n: a.n + b.n});
+      }
+    }
+    const out = [];
+    bl.forEach(b => { for (let i = 0; i < b.n; i++) out.push(b.v); });
+    return out;
+  };
+  layers.forEach(l => {
+    let y = 0;
+    l.forEach((el, i) => { if (i) y += sep(l[i - 1], el); el.y = y; });
+    l.forEach(el => el.y -= y / 2);
+  });
+  for (let it = 0; it < 90; it++) {
+    const ks = [...layers.keys()];
+    if (it % 2) ks.reverse();
+    for (const k of ks) {
+      const l = layers[k];
+      if (!l.length) continue;
+      const Sx = [0];
+      for (let i = 1; i < l.length; i++) Sx[i] = Sx[i - 1] + sep(l[i - 1], l[i]);
+      const t = [], w = [];
+      l.forEach((el, i) => {
+        const nb = el.preds.concat(el.succs);
+        let dsr = el.y;
+        if (nb.length) { let s = 0, ww = 0; nb.forEach(o => { s += o.el.y * o.w; ww += o.w; }); dsr = s / ww; }
+        t.push(dsr - Sx[i]); w.push(el.real ? 1 : 0.5);
+      });
+      const z = pava(t, w);
+      l.forEach((el, i) => el.y = z[i] + Sx[i]);
+    }
+  }
+  let lo = Infinity, hi = -Infinity;
+  layers.forEach(l => l.forEach(el => { lo = Math.min(lo, el.y - el.h / 2); hi = Math.max(hi, el.y + el.h / 2); }));
+  layers.forEach(l => l.forEach(el => { el.y -= lo; el.x = el.col * PITCH; }));
+  TOP = 0; BOT = hi - lo;
+  NODES.forEach(n => { n.x = n.el.x; n.y = n.el.y; });
+  LAYERS = layers;
+
+  // Ports: spread edge ends along each node's side, ordered by where the edge comes from / goes to
+  NODES.forEach(n => {
+    const ins = EDGES.filter(e => e.t === n.id).sort((a, b) => a.chain[a.chain.length - 2].y - b.chain[b.chain.length - 2].y);
+    const outs = EDGES.filter(e => e.s === n.id).sort((a, b) => a.chain[1].y - b.chain[1].y);
+    const spread = (list, key) => {
+      const k = list.length, step = k > 1 ? Math.min(7, (H - 12) / (k - 1)) : 0;
+      list.forEach((e, i) => e[key] = n.y + (i - (k - 1) / 2) * step);
+    };
+    spread(ins, "y1"); spread(outs, "y0");
+  });
+})();
+
+/* ======================= RENDER ======================= */
+const svg = document.getElementById("svg");
+const mk = (tag, attrs, parent) => {
+  const e = document.createElementNS(NS, tag);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  if (parent) parent.appendChild(e);
+  return e;
+};
+const defs = mk("defs", {}, svg);
+const MK = {def:"#98a3b4", soft:"#b3bcc9", fb:"#c3cbd6", up:"#123a63", down:"#e0661b", fade:"#e6e9ee"};
+for (const [k, c] of Object.entries(MK)) {
+  const m = mk("marker", {id: "m-" + k, viewBox: "0 0 10 10", refX: 9, refY: 5, markerWidth: 8, markerHeight: 8, markerUnits: "userSpaceOnUse", orient: "auto"}, defs);
+  mk("path", {d: "M0,1 L10,5 L0,9 z", fill: c}, m);
+}
+const gBands = mk("g", {}, svg), gEdges = mk("g", {}, svg), gHits = mk("g", {}, svg), gNodes = mk("g", {}, svg);
+
+const COLS = [
+  {t: "Built today", s: "Data and apps that exist"},
+  {t: "Foundations & inputs", s: "To build or request"},
+  {t: "Use cases · stage 1", s: "Need data only"},
+  {t: "Use cases · stage 2", s: "Build on another use case"}
+];
+for (let c = 4; c < NCOL; c++) COLS.push({t: `Use cases · stage ${c - 1}`, s: "Build on an earlier stage"});
+const bandEls = [];
+for (let c = 0; c < NCOL; c++) {
+  const x = c * PITCH;
+  const g = mk("g", {}, gBands);
+  mk("rect", {class: "band" + (c % 2 ? " alt" : ""), x: x - W / 2 - 22, y: TOP - 66, width: W + 44, height: BOT - TOP + 88, rx: 14}, g);
+  const t = mk("text", {class: "ch-t", x: x - W / 2 - 6, y: TOP - 40}, g); t.textContent = COLS[c].t;
+  const s = mk("text", {class: "ch-s", x: x - W / 2 - 6, y: TOP - 24}, g); s.textContent = COLS[c].s;
+  g.col = c; bandEls.push(g);
+}
+
+function edgePath(e) {
+  const ch = e.chain, a = ch[0], b = ch[ch.length - 1];
+  let cx = a.x + W / 2, cy = e.y0, d = `M${cx},${cy}`;
+  const curve = (nx, ny) => { const dx = (nx - cx) * 0.5; d += ` C${cx + dx},${cy} ${nx - dx},${ny} ${nx},${ny}`; cx = nx; cy = ny; };
+  for (let i = 1; i < ch.length - 1; i++) {
+    const dm = ch[i];
+    curve(dm.x - W / 2, dm.y);
+    d += ` L${dm.x + W / 2},${dm.y}`; cx = dm.x + W / 2;
+  }
+  curve(b.x - W / 2 - 1, e.y1);
+  return d;
+}
+const lab = n => n.kind === "use" ? `#${n.n} ${n.label}` : n.kind === "found" ? `${n.id} ${n.label}` : n.label;
+
+EDGES.forEach(e => {
+  const d = edgePath(e);
+  e.p = mk("path", {d, class: "e"}, gEdges);
+  e.h = mk("path", {d, class: "hit"}, gHits);
+  e.h.addEventListener("pointerenter", ev => showTip(ev, e));
+  e.h.addEventListener("pointermove", ev => moveTip(ev));
+  e.h.addEventListener("pointerleave", hideTip);
+});
+
+NODES.forEach(n => {
+  const g = mk("g", {transform: `translate(${n.x - W / 2},${n.y - H / 2})`, tabindex: 0, role: "button",
+    "aria-label": `${lab(n)}. ${KIND[n.kind]}. Press Enter to trace dependencies.`}, gNodes);
+  g.dataset.id = n.id;
+  mk("rect", {class: "nbox", width: W, height: H, rx: 9}, g);
+  const cx = 20, cy = H / 2;
+  if (n.kind === "use") {
+    mk("circle", {cx, cy, r: 12, fill: PRC[n.pr]}, g);
+    mk("text", {class: "bt", x: cx, y: cy}, g).textContent = n.n;
+  } else if (n.kind === "built") {
+    mk("circle", {cx, cy, r: 12, fill: KC.built}, g);
+    mk("path", {d: `M${cx - 5},${cy} l3.4,3.6 l6.4,-7`, fill: "none", stroke: "#fff", "stroke-width": 2.2, "stroke-linecap": "round", "stroke-linejoin": "round"}, g);
+  } else {
+    const solid = n.kind === "found";
+    mk("rect", {x: cx - 13, y: cy - 10, width: 26, height: 20, rx: 5, fill: solid ? KC.found : "#fff",
+      stroke: KC.found, "stroke-width": solid ? 0 : 1.4, "stroke-dasharray": solid ? "" : "3 2"}, g);
+    const t = mk("text", {class: "bt mono", x: cx, y: cy}, g);
+    t.textContent = solid ? n.id : "L";
+    if (!solid) t.setAttribute("style", `fill:${KC.found}`);
+  }
+  const t1 = mk("text", {class: "nt", x: 39, y: 19}, g); t1.textContent = n.label;
+  const meta = n.kind === "use" ? `${n.pr} · ${GL[n.graph]} · ${n.diff}` : n.meta;
+  const t2 = mk("text", {class: "nm", x: 39, y: 34}, g); t2.textContent = meta;
+  if (READY.has(n.id)) {
+    const c = mk("circle", {class: "rdot", cx: W - 9, cy: 9, r: 4.5}, g);
+    mk("title", {}, c).textContent = "Ready now";
+  }
+  n.g = g; n.t1 = t1; n.t2 = t2;
+  g.addEventListener("pointerenter", () => { if (!drag) { st.hover = n.id; refresh(); } });
+  g.addEventListener("pointerleave", () => { if (st.hover === n.id) { st.hover = null; refresh(); } });
+  g.addEventListener("keydown", ev => {
+    if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); select(n.id); }
+  });
+});
+
+function fitLabels() {
+  NODES.forEach(n => {
+    [[n.t1, 12.5], [n.t2, 11]].forEach(([t, base]) => {
+      let fs = base;
+      t.style.fontSize = fs + "px";
+      const avail = W - 39 - (READY.has(n.id) ? 16 : 9);
+      while (t.getComputedTextLength() > avail && fs > 9.5) { fs -= 0.5; t.style.fontSize = fs + "px"; }
+    });
+  });
+}
+
+/* ======================= TOOLTIP ======================= */
+const tip = document.getElementById("tip");
+function showTip(ev, e) {
+  if (!edgeVis(e) || drag) return;
+  tip.innerHTML = `<b>${lab(N[e.s])}</b> → <b>${lab(N[e.t])}</b><span class="tt">${e.type === "n" ? "needs" : "improves"}</span><br>${e.why}`;
+  tip.hidden = false; moveTip(ev);
+}
+function moveTip(ev) {
+  const r = tip.getBoundingClientRect();
+  let x = ev.clientX + 14, y = ev.clientY + 14;
+  if (x + r.width > innerWidth - 8) x = ev.clientX - r.width - 14;
+  if (y + r.height > innerHeight - 8) y = ev.clientY - r.height - 14;
+  tip.style.left = x + "px"; tip.style.top = y + "px";
+}
+function hideTip() { tip.hidden = true; }
+
+/* ======================= VIEW (fit, zoom, pan) ======================= */
+let vb = {x: 0, y: 0, w: 1, h: 1}, BB = null;
+const apply = () => svg.setAttribute("viewBox", `${vb.x} ${vb.y} ${vb.w} ${vb.h}`);
+function bbox() {
+  const c0 = st.built ? 0 : 1;
+  const x0 = c0 * PITCH - W / 2 - 34, x1 = (NCOL - 1) * PITCH + W / 2 + 34;
+  return {x: x0, y: TOP - 82, w: x1 - x0, h: BOT - TOP + 82 + 34};
+}
+function size() {
+  BB = bbox();
+  const cw = svg.parentElement.clientWidth;
+  const narrow = cw < 760;
+  let h = narrow ? Math.round(innerHeight * 0.72) : Math.round(BB.h * cw / BB.w);
+  h = Math.max(420, Math.min(h, 2600));
+  svg.style.height = h + "px";
+  fit();
+  if (narrow) {
+    // Phones: start readable on the left two columns; Fit shows everything
+    const ar = svg.clientWidth / svg.clientHeight, w = 560;
+    vb = {x: BB.x, y: BB.y, w, h: w / ar};
+    apply();
+  }
+}
+function fit() {
+  vb = {...BB};
+  const ar = svg.clientWidth / svg.clientHeight;
+  if (vb.w / vb.h > ar) { const nh = vb.w / ar; vb.y -= (nh - vb.h) / 2; vb.h = nh; }
+  else { const nw = vb.h * ar; vb.x -= (nw - vb.w) / 2; vb.w = nw; }
+  apply();
+}
+function toSvg(cx, cy) { return new DOMPoint(cx, cy).matrixTransform(svg.getScreenCTM().inverse()); }
+function zoomAt(cx, cy, f) {
+  const p = toSvg(cx, cy);
+  const nw = Math.max(240, Math.min(BB.w * 2.5, vb.w * f)), k = nw / vb.w;
+  vb.x = p.x - (p.x - vb.x) * k; vb.y = p.y - (p.y - vb.y) * k; vb.w = nw; vb.h *= k;
+  apply();
+}
+function zoomCenter(f) { const r = svg.getBoundingClientRect(); zoomAt(r.left + r.width / 2, r.top + r.height / 2, f); }
+document.getElementById("zi").onclick = () => zoomCenter(1 / 1.3);
+document.getElementById("zo").onclick = () => zoomCenter(1.3);
+document.getElementById("zf").onclick = () => fit();
+svg.addEventListener("wheel", ev => {
+  if (!(ev.ctrlKey || ev.metaKey)) return;
+  ev.preventDefault();
+  zoomAt(ev.clientX, ev.clientY, Math.exp(ev.deltaY * 0.0022));
+}, {passive: false});
+
+const ptrs = new Map();
+let drag = null;
+svg.addEventListener("pointerdown", ev => {
+  if (ev.button !== undefined && ev.button > 0) return;
+  ptrs.set(ev.pointerId, {x: ev.clientX, y: ev.clientY});
+  const nodeEl = ev.target.closest && ev.target.closest("g[data-id]");
+  if (ptrs.size === 1) drag = {sx: ev.clientX, sy: ev.clientY, lx: ev.clientX, ly: ev.clientY, moved: false,
+    node: nodeEl ? nodeEl.dataset.id : null, onHit: !!(ev.target.classList && ev.target.classList.contains("hit"))};
+  else if (drag) drag.moved = true;
+  try { svg.setPointerCapture(ev.pointerId); } catch (_) {}
+});
+svg.addEventListener("pointermove", ev => {
+  if (!ptrs.has(ev.pointerId)) return;
+  const prev = ptrs.get(ev.pointerId);
+  ptrs.set(ev.pointerId, {x: ev.clientX, y: ev.clientY});
+  if (ptrs.size === 2) {
+    const other = [...ptrs.entries()].find(([id]) => id !== ev.pointerId)[1];
+    const d0 = Math.hypot(prev.x - other.x, prev.y - other.y), d1 = Math.hypot(ev.clientX - other.x, ev.clientY - other.y);
+    if (d0 > 0 && d1 > 0) zoomAt((ev.clientX + other.x) / 2, (ev.clientY + other.y) / 2, d0 / d1);
+    return;
+  }
+  if (!drag) return;
+  if (!drag.moved && Math.hypot(ev.clientX - drag.sx, ev.clientY - drag.sy) > 4) { drag.moved = true; svg.classList.add("dragging"); hideTip(); }
+  if (drag.moved) {
+    const p0 = toSvg(drag.lx, drag.ly), p1 = toSvg(ev.clientX, ev.clientY);
+    vb.x += p0.x - p1.x; vb.y += p0.y - p1.y; apply();
+  }
+  drag.lx = ev.clientX; drag.ly = ev.clientY;
+});
+function endPtr(ev) {
+  if (!ptrs.has(ev.pointerId)) return;
+  ptrs.delete(ev.pointerId);
+  if (ptrs.size === 0 && drag) {
+    if (!drag.moved && ev.type === "pointerup") {
+      if (drag.node) select(drag.node);
+      else if (!drag.onHit) clearAll();
+    }
+    drag = null; svg.classList.remove("dragging");
+  }
+}
+svg.addEventListener("pointerup", endPtr);
+svg.addEventListener("pointercancel", endPtr);
+
+/* ======================= STATE → CLASSES ======================= */
+function focusSet(f) {
+  return new Set(NODES.filter(n => n.kind === "use" && (f === "ready" ? READY.has(n.id) : n.pr === f)).map(n => n.id));
+}
+function refresh() {
+  NODES.forEach(n => n.g.style.display = nodeVis(n) ? "" : "none");
+  EDGES.forEach(e => { const v = edgeVis(e); e.p.style.display = e.h.style.display = v ? "" : "none"; });
+  bandEls.forEach(b => b.style.display = (b.col === 0 && !st.built) ? "none" : "");
+
+  let mode = null, center = null, up = new Set(), down = new Set(), F = new Set();
+  if (st.sel) { mode = "trace"; center = st.sel; up = walk([center], "up", false, true); down = walk([center], "down", false, true); }
+  else if (st.focus !== "all") { mode = "focus"; F = focusSet(st.focus); up = walk([...F], "up", false, true); F.forEach(x => up.delete(x)); }
+  else if (st.hover) {
+    mode = "hover"; center = st.hover;
+    P[center].forEach(e => { if (edgeVis(e)) up.add(e.s); });
+    S[center].forEach(e => { if (edgeVis(e)) down.add(e.t); });
+  }
+  const q = st.q;
+  const matches = q ? new Set(NODES.filter(n => [lab(n), n.title, n.sub, n.meta].join(" ").toLowerCase().includes(q)).map(n => n.id)) : null;
+
+  NODES.forEach(n => {
+    let c = "node k-" + n.kind;
+    if (mode) {
+      if (n.id === center) c += mode === "trace" ? " sel" : " focus";
+      else if (F.has(n.id)) c += " focus";
+      else if (up.has(n.id)) c += " up";
+      else if (down.has(n.id)) c += " down";
+      else c += " fade";
+    } else if (matches && !matches.has(n.id)) c += " fade";
+    if (matches && matches.has(n.id)) c += " match";
+    n.g.setAttribute("class", c);
+  });
+
+  const lift = [];
+  EDGES.forEach(e => {
+    const fromBuilt = N[e.s].kind === "built";
+    let c = "e" + (e.type === "i" ? " i" : "") + (fromBuilt ? " fb" : "");
+    let m = e.type === "i" ? "soft" : fromBuilt ? "fb" : "def";
+    let hl = null;
+    if (mode === "trace") {
+      if ((e.t === center || up.has(e.t)) && up.has(e.s)) hl = "up";
+      else if ((e.s === center || down.has(e.s)) && down.has(e.t)) hl = "down";
+    } else if (mode === "focus") {
+      const inn = x => F.has(x) || up.has(x);
+      if (inn(e.s) && inn(e.t)) hl = "up";
+    } else if (mode === "hover") {
+      if (e.t === center && up.has(e.s)) hl = "up";
+      else if (e.s === center && down.has(e.t)) hl = "down";
+    }
+    if (hl) { c += " " + hl; m = hl; lift.push(e); }
+    else if (mode || (matches && !(matches.has(e.s) || matches.has(e.t)))) { c += " fade"; m = "fade"; }
+    e.p.setAttribute("class", c);
+    e.p.setAttribute("marker-end", `url(#m-${m})`);
+  });
+  lift.forEach(e => gEdges.appendChild(e.p));
+  renderPanel();
+}
+
+/* ======================= PANEL ======================= */
+const panel = document.getElementById("panel");
+const meterHtml = g => {
+  const on = g === "only" ? 2 : g === "enhanced" ? 1 : 0;
+  return `<span class="meter"><i class="${on >= 1 ? "on" : ""}"></i><i class="${on >= 2 ? "on" : ""}"></i></span>`;
+};
+const badgeColor = n => n.kind === "use" ? PRC[n.pr] : KC[n.kind];
+const badgeText = n => n.kind === "use" ? n.n : n.kind === "built" ? "✓" : n.kind === "found" ? n.id : "L";
+const chip = id => {
+  const n = N[id];
+  const ic = n.kind === "input"
+    ? `<i style="background:#fff;color:${KC.found};border:1px dashed ${KC.found}">L</i>`
+    : `<i style="background:${badgeColor(n)}">${badgeText(n)}</i>`;
+  return `<button type="button" class="pc" data-sel="${id}">${ic}${n.label}</button>`;
+};
+const chips = ids => `<div class="chips">${[...ids].sort(byOrder).map(chip).join("")}</div>`;
+const GATECLS = {own: "g-own", review: "g-review", comp: "g-comp", internal: "g-internal"};
+
+function relList(edges, side) {
+  if (!edges.length) return "";
+  return `<ul class="rel">${edges.slice().sort((a, b) => byOrder(a[side], b[side])).map(e =>
+    `<li>${chip(e[side])}<span>${e.why}</span>${side === "t" ? `<span class="rt ${e.type}">${e.type === "n" ? "needs it" : "improves"}</span>` : ""}</li>`).join("")}</ul>`;
+}
+
+function unlockStats() {
+  return NODES.filter(n => n.kind !== "built").map(n => {
+    const hard = new Set([...walk([n.id], "down", true, false)].filter(x => N[x].kind === "use"));
+    const soft = new Set(S[n.id].filter(e => e.type === "i" && N[e.t].kind === "use" && !hard.has(e.t)).map(e => e.t));
+    return {id: n.id, hard: hard.size, soft: soft.size};
+  }).filter(r => r.hard + r.soft > 0)
+    .sort((a, b) => (b.hard - a.hard) || (b.soft - a.soft) || byOrder(a.id, b.id)).slice(0, 7);
+}
+
+function defaultPanel() {
+  const rows = unlockStats(), max = Math.max(...rows.map(r => r.hard + r.soft));
+  const bars = rows.map(r => {
+    const n = N[r.id];
+    return `<button type="button" class="ub" data-sel="${r.id}">
+      <span class="ub-l">${n.kind === "use" ? "#" + n.n + " " : n.kind === "found" ? n.id + " " : ""}${n.label}</span>
+      <span class="ub-bar"><i class="h" style="width:${r.hard / max * 100}%"></i><i class="s" style="width:${r.soft / max * 100}%"></i></span>
+      <span class="ub-n">${r.hard} + ${r.soft}</span></button>`;
+  }).join("");
+  const readyBy = pr => [...READY].filter(x => N[x].pr === pr);
+  return `
+    <h2>How to read it</h2>
+    <ol>
+      <li>Left to right: what's built, what to build or request, then the use cases in the order they can happen.</li>
+      <li><b>Solid</b> line = needs it. <b>Dashed</b> = improves it.</li>
+      <li>Click a box: <b style="color:var(--navy)">navy</b> traces what it needs, <b style="color:var(--orange)">orange</b> what it unlocks.</li>
+      <li><span style="color:var(--ready)">●</span> = ready now: everything it needs is already built.</li>
+    </ol>
+    <h3>What unlocks the most</h3>
+    <div class="ub-key"><span><i style="background:var(--navy)"></i>Use cases that need it</span><span><i style="background:#a9bad0"></i>Others it improves</span></div>
+    ${bars}
+    <h3>Ready to start now · ${READY.size}</h3>
+    ${["P1", "P2", "P3"].map(pr => readyBy(pr).length ? `<div class="grp-l">${pr}</div>${chips(readyBy(pr))}` : "").join("")}`;
+}
+
+function nodePanel(id) {
+  const n = N[id];
+  const hardUp = [...walk([id], "up", true, false)];
+  const missing = hardUp.filter(x => N[x].kind !== "built");
+  let status;
+  if (n.kind === "built") status = `<div class="st st-built"><b>✓ Built today</b></div>`;
+  else if (!P[id].length) status = `<div class="st st-req"><b>Owned by another team:</b> request access</div>`;
+  else if (!missing.length) status = `<div class="st st-ready"><b>● Ready ${n.kind === "use" ? "to start now" : "to build"}</b> everything it needs is built</div>`;
+  else status = `<div class="st st-wait"><b>Waiting on</b>${chips(missing)}</div>`;
+
+  let badges = "";
+  if (n.graph) {
+    badges = `<div class="badges"><span class="bdg">${meterHtml(n.graph)}${GL[n.graph]}</span><span class="bdg">Difficulty · ${n.diff}</span>${
+      n.gate && n.gate !== "—" ? `<span class="bdg ${GATECLS[n.gt] || ""}">${n.gate}</span>` : ""}</div>`;
+  }
+  const needs = P[id].filter(e => e.type === "n"), imp = P[id].filter(e => e.type === "i"), outs = S[id];
+  const upAll = walk([id], "up", false, false), downAll = walk([id], "down", false, false);
+  const notBuilt = [...upAll].filter(x => N[x].kind !== "built").length;
+  const downUse = [...downAll].filter(x => N[x].kind === "use").length;
+  const bb = n.kind === "input"
+    ? `<div class="bb" style="background:#fff;color:${KC.found};border:1.5px dashed ${KC.found}">L</div>`
+    : `<div class="bb" style="background:${badgeColor(n)}">${badgeText(n)}</div>`;
+  return `
+    <div class="ph">${bb}
+      <div><div class="pk">${KIND[n.kind]}${n.pr ? " · " + n.pr : ""}</div><h2>${n.title || n.label}</h2>${n.sub ? `<p class="psub">${n.sub}</p>` : ""}</div>
+      <button type="button" class="close" data-clear>Clear</button>
+    </div>
+    ${status}${badges}
+    <p class="note">${n.note || n.desc}</p>
+    ${n.who ? `<p class="kv"><b>For</b> ${n.who}</p>` : ""}
+    ${needs.length ? `<h3>Needs</h3>${relList(needs, "s")}` : ""}
+    ${imp.length ? `<h3>Improved by</h3>${relList(imp, "s")}` : ""}
+    ${outs.length ? `<h3>Unlocks</h3>${relList(outs, "t")}` : ""}
+    ${n.lands ? `<div class="lands"><b>Lands in:</b> ${n.lands}</div>` : ""}
+    <div class="chain">Full chain · upstream ${upAll.size} (${notBuilt} not built yet) · downstream ${downUse} use case${downUse === 1 ? "" : "s"}</div>`;
+}
+
+function focusPanel(f) {
+  const F = focusSet(f);
+  if (f === "ready") {
+    return `<div class="ph"><div><div class="pk">Focus</div><h2>Ready to start now</h2></div><button type="button" class="close" data-clear>Clear</button></div>
+      <p>${F.size} use cases need only what's already built. Highlighted with the built assets they use.</p>
+      ${["P1", "P2", "P3"].map(pr => { const ids = [...F].filter(x => N[x].pr === pr); return ids.length ? `<h3>${pr}</h3>${chips(ids)}` : ""; }).join("")}`;
+  }
+  const hardUp = walk([...F], "up", true, false), allUp = walk([...F], "up", false, false);
+  const hardMissing = [...hardUp].filter(x => !F.has(x) && N[x].kind !== "built");
+  const softMissing = [...allUp].filter(x => !F.has(x) && !hardUp.has(x) && N[x].kind !== "built");
+  const builtUsed = [...allUp].filter(x => N[x].kind === "built");
+  const ready = [...F].filter(x => READY.has(x));
+  const inner = [...F].sort(byOrder).map(x => ({x, deps: P[x].filter(e => e.type === "n" && F.has(e.s)).map(e => e.s)})).filter(r => r.deps.length);
+  const waiting = F.size - ready.length;
+  return `
+    <div class="ph"><div><div class="pk">Focus</div><h2>What ${f} needs</h2></div><button type="button" class="close" data-clear>Clear</button></div>
+    <p>${F.size} use cases. ${ready.length} can start now; ${waiting} wait on something not built yet.</p>
+    ${hardMissing.length ? `<h3>Needed, not built yet</h3>${chips(hardMissing)}` : `<h3>Needed, not built yet</h3><p>Nothing. Everything ${f} hard-needs exists.</p>`}
+    ${inner.length ? `<h3>Order inside ${f}</h3><ul class="rel">${inner.map(r => `<li>${chip(r.x)}<span>needs</span>${r.deps.sort(byOrder).map(chip).join("")}<span>first</span></li>`).join("")}</ul>` : ""}
+    ${softMissing.length ? `<h3>Would help, not built yet</h3>${chips(softMissing)}` : ""}
+    ${ready.length ? `<h3>Can start now</h3>${chips(ready)}` : ""}
+    <h3>Built assets used</h3>${chips(builtUsed)}`;
+}
+
+let panelKey = null;
+function renderPanel() {
+  const key = st.sel ? "s:" + st.sel : st.focus !== "all" ? "f:" + st.focus : "d";
+  if (key === panelKey) return;
+  panelKey = key;
+  panel.innerHTML = st.sel ? nodePanel(st.sel) : st.focus !== "all" ? focusPanel(st.focus) : defaultPanel();
+  panel.scrollTop = 0;
+}
+panel.addEventListener("click", ev => {
+  const s = ev.target.closest("[data-sel]");
+  if (s) { select(s.dataset.sel, true); ensureVisible(s.dataset.sel); return; }
+  if (ev.target.closest("[data-clear]")) clearAll();
+});
+
+/* ======================= ACTIONS ======================= */
+function select(id, force) {
+  if (!id) st.sel = null;
+  else st.sel = (!force && st.sel === id) ? null : id;
+  if (st.sel && !nodeVis(N[st.sel])) { st.built = true; document.getElementById("built").checked = true; size(); }
+  st.hover = null;
+  refresh();
+}
+function clearAll() { st.sel = null; setFocus("all"); }
+function ensureVisible(id) {
+  const n = N[id], m = 24;
+  if (n.x - W / 2 < vb.x + m || n.x + W / 2 > vb.x + vb.w - m || n.y - H / 2 < vb.y + m || n.y + H / 2 > vb.y + vb.h - m) {
+    vb.x = n.x - vb.w / 2; vb.y = n.y - vb.h / 2; apply();
+  }
+  const r = n.g.getBoundingClientRect();
+  if (r.top < 80 || r.bottom > innerHeight - 20) scrollTo({top: scrollY + r.top - innerHeight / 2, behavior: "smooth"});
+}
+const FOCI = [["all", "All"], ["P1", "P1"], ["P2", "P2"], ["P3", "P3"], ["ready", "Ready now"]];
+const focusBox = document.getElementById("focus");
+FOCI.forEach(([v, t]) => {
+  const b = document.createElement("button");
+  b.type = "button"; b.className = "fb"; b.dataset.v = v;
+  const col = v === "ready" ? "var(--ready)" : PRC[v];
+  b.innerHTML = (col ? `<span class="dot" style="--c:${col}"></span>` : "") + t;
+  b.onclick = () => { st.sel = null; setFocus(st.focus === v ? "all" : v); };
+  focusBox.appendChild(b);
+});
+function setFocus(v) {
+  st.focus = v;
+  focusBox.querySelectorAll(".fb").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.v === v)));
+  refresh();
+}
+document.getElementById("hard").onchange = ev => { st.hard = ev.target.checked; refresh(); };
+document.getElementById("built").onchange = ev => {
+  st.built = ev.target.checked;
+  if (!st.built && st.sel && N[st.sel].kind === "built") st.sel = null;
+  size(); refresh();
+};
+const qEl = document.getElementById("q");
+qEl.addEventListener("input", () => { st.q = qEl.value.trim().toLowerCase(); refresh(); });
+qEl.addEventListener("keydown", ev => {
+  if (ev.key !== "Enter" || !st.q) return;
+  const hit = NODES.filter(n => nodeVis(n) && [lab(n), n.title, n.sub, n.meta].join(" ").toLowerCase().includes(st.q)).sort((a, b) => byOrder(a.id, b.id))[0];
+  if (hit) { select(hit.id, true); ensureVisible(hit.id); }
+});
+document.addEventListener("keydown", ev => {
+  if (ev.key === "Escape") { qEl.value = ""; st.q = ""; clearAll(); }
+});
+
+/* ======================= HEADER STATS + LEGEND ======================= */
+const cnt = k => NODES.filter(n => n.kind === k).length;
+const nNeeds = EDGES.filter(e => e.type === "n").length;
+document.getElementById("stats").innerHTML = [
+  [cnt("built"), "Built today", "#475569"],
+  [cnt("found") + cnt("input"), "Foundations & inputs", "#9a6200"],
+  [cnt("use"), "Use cases", "#15202b"],
+  [READY.size, "Ready now", "#16a34a"],
+  [EDGES.length, `Links · ${nNeeds} needs, ${EDGES.length - nNeeds} improves`, "#123a63"]
+].map(([v, t, c]) => `<div class="stat" style="--c:${c}"><b>${v}</b><span>${t}</span></div>`).join("");
+
+const sw = (inner, w = 22, h = 16) => `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" aria-hidden="true">${inner}</svg>`;
+document.getElementById("legend").innerHTML = [
+  `<span class="lg">${sw('<circle cx="8" cy="8" r="7" fill="#64748b"/><path d="M4.6,8 l2.3,2.4 l4.3,-4.7" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/>', 16)}Built</span>`,
+  `<span class="lg">${sw('<rect x="1" y="2" width="20" height="12" rx="3" fill="#9a6200"/>')}Foundation</span>`,
+  `<span class="lg">${sw('<rect x="1.5" y="2.5" width="19" height="11" rx="3" fill="#fff" stroke="#9a6200" stroke-dasharray="3 2"/>')}Input to request</span>`,
+  `<span class="lg">${sw(`<circle cx="8" cy="8" r="7" fill="${PRC.P1}"/>`, 16)}${sw(`<circle cx="8" cy="8" r="7" fill="${PRC.P2}"/>`, 16)}${sw(`<circle cx="8" cy="8" r="7" fill="${PRC.P3}"/>`, 16)}Use case P1 / P2 / P3</span>`,
+  `<span class="lg">${sw('<circle cx="8" cy="8" r="4.5" fill="#16a34a"/>', 16)}Ready now</span>`,
+  `<span class="lg">${sw('<line x1="1" y1="8" x2="29" y2="8" stroke="#98a3b4" stroke-width="1.8"/>', 30)}Needs</span>`,
+  `<span class="lg">${sw('<line x1="1" y1="8" x2="29" y2="8" stroke="#b3bcc9" stroke-width="1.5" stroke-dasharray="5 4"/>', 30)}Improves</span>`,
+  `<span class="lg">${sw('<line x1="1" y1="8" x2="29" y2="8" stroke="#123a63" stroke-width="2.4"/>', 30)}What it needs</span>`,
+  `<span class="lg">${sw('<line x1="1" y1="8" x2="29" y2="8" stroke="#e0661b" stroke-width="2.4"/>', 30)}What it unlocks</span>`
+].join("");
+
+/* ======================= INIT ======================= */
+setFocus("all");
+size();
+fitLabels();
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(fitLabels);
+if (window.ResizeObserver) {
+  let lastW = 0;
+  new ResizeObserver(() => { const w = svg.parentElement.clientWidth; if (Math.abs(w - lastW) > 2) { lastW = w; size(); } }).observe(svg.parentElement);
+}
+</script>
+</body>
+</html>
