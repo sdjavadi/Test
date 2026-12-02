@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PKG v5 iteration: run order</title>
+<style>
+  :root { --ink:#182430; --muted:#5b6573; --line:#e2e6ec; --bg:#fbfbfa; --card:#ffffff; --blue:#2a78d6; --navy:#0d366b;
+          --ok:#14653a; --okbg:#e5f5eb; --warn:#8a4814; --warnbg:#fff4ea; --in:#eaf2fc; --out:#eef7f1; --hl:#fff1b8; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family:"IBM Plex Sans","Segoe UI",system-ui,sans-serif; color:var(--ink); background:var(--bg); }
+  .wrap { max-width:1180px; margin:0 auto; padding:28px 20px 60px; }
+  h1 { font-size:1.7rem; margin:0 0 4px; letter-spacing:-0.01em; }
+  .sub { color:var(--muted); margin:0 0 18px; }
+  .legend { display:flex; flex-wrap:wrap; gap:8px 16px; font-size:.82rem; color:var(--muted); margin-bottom:16px; align-items:center; }
+  .chip { display:inline-block; font-family:"IBM Plex Mono",ui-monospace,monospace; font-size:.76rem; padding:2px 8px; margin:2px 4px 2px 0;
+          border-radius:6px; border:1px solid var(--line); background:#f4f5f7; cursor:pointer; white-space:nowrap; }
+  .chip.in { background:var(--in); border-color:#c9dcf5; }
+  .chip.out { background:var(--out); border-color:#c6e4d1; }
+  .chip.src { background:#f3f0fb; border-color:#dcd4f3; }
+  .chip.sel { background:var(--hl); border-color:#e8c95a; }
+  .bar { display:flex; gap:10px; flex-wrap:wrap; margin:0 0 14px; }
+  .bar button { font:inherit; font-size:.85rem; padding:6px 12px; border:1px solid var(--line); background:#fff; border-radius:8px; cursor:pointer; color:var(--ink); }
+  .bar button:hover { border-color:var(--blue); }
+  #msg { font-size:.86rem; color:var(--muted); min-height:1.3em; margin:0 0 10px; }
+  .step { display:grid; grid-template-columns:52px 1fr; gap:14px; margin-bottom:12px; }
+  .num { width:42px; height:42px; border-radius:50%; background:var(--navy); color:#fff; display:flex; align-items:center; justify-content:center;
+         font-weight:600; position:relative; }
+  .step.side .num { background:#8f8e86; }
+  .step.app .num { background:var(--blue); }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:12px 16px; transition:box-shadow .15s, border-color .15s; }
+  .card.hit { border-color:#e8c95a; box-shadow:0 0 0 3px #fff1b8; }
+  .card.dim { opacity:.38; }
+  .head { display:flex; justify-content:space-between; gap:10px; align-items:baseline; flex-wrap:wrap; cursor:pointer; }
+  .name { font-family:"IBM Plex Mono",ui-monospace,monospace; font-weight:600; font-size:.95rem; }
+  .goal { margin:4px 0 0; color:var(--ink); font-size:.92rem; }
+  .meta { font-size:.78rem; color:var(--muted); }
+  .status { font-size:.75rem; padding:2px 9px; border-radius:999px; white-space:nowrap; }
+  .status.done { color:var(--ok); background:var(--okbg); }
+  .status.todo { color:var(--warn); background:var(--warnbg); }
+  .detail { display:none; margin-top:10px; border-top:1px dashed var(--line); padding-top:10px; }
+  .card.open .detail { display:block; }
+  .row { display:grid; grid-template-columns:90px 1fr; gap:8px; margin:5px 0; font-size:.86rem; align-items:start; }
+  .row b { color:var(--muted); font-weight:500; }
+  .note { color:var(--muted); font-size:.84rem; margin:6px 0 0; }
+  .after { font-size:.78rem; color:var(--muted); margin-top:3px; }
+  h2 { font-size:1.15rem; margin:30px 0 10px; }
+  .left { background:#fff; border:1px solid var(--line); border-radius:12px; padding:6px 18px; }
+  .left li { margin:7px 0; font-size:.9rem; }
+  .left .tag { font-size:.72rem; color:var(--muted); border:1px solid var(--line); border-radius:999px; padding:0 7px; margin-left:6px; }
+  @media (max-width:640px) { .step { grid-template-columns:40px 1fr; gap:8px; } .num { width:34px; height:34px; font-size:.85rem; } .row { grid-template-columns:1fr; gap:2px; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>PKG v5 iteration: run order</h1>
+  <p class="sub">The notebooks behind the current tables, in the order they run, with what each one reads, writes and is for.
+    Every table is in <code>bdahd01p_dlcdi1_cdi_tm</code> unless it names another database.</p>
+  <div class="legend">
+    <span><span class="chip in">table</span> read</span>
+    <span><span class="chip out">table</span> written</span>
+    <span><span class="chip src">table</span> source outside PKG</span>
+    <span>Click a step to open it. Click a table to see which step writes it and which steps read it.</span>
+  </div>
+  <div class="bar">
+    <button id="openAll">Open all</button><button id="closeAll">Close all</button><button id="clear">Clear highlight</button>
+  </div>
+  <div id="msg"></div>
+  <div id="steps"></div>
+
+  <h2>Left to do</h2>
+  <ul class="left" id="left"></ul>
+</div>
+
+<script>
+const SRC = new Set(["dsihd01p_dsi.neo4j_payments", "dsihd01p_dsi.neo4j_customer", "dsihd01p_dsi.neo4j_address",
+  "clhhd01p_clh (customer fact, TM analysis)", "codhd01p_tm.deposit_master", "data center workbook (.xlsx)"]);
+
+const STEPS = [
+  { n: "0", kind: "base", name: "pkg_edges_refresh.ipynb", status: "done", when: "built before this pass; rerun when new months arrive",
+    goal: "Payments as edges between PNC customers and counterparties, per day and per month, with 5C/6C duplicates removed.",
+    inp: ["dsihd01p_dsi.neo4j_payments"],
+    out: ["pkg_edge_daily", "pkg_edge_monthly", "pkg_cpty_month", "pkg_dedup_5c6c"], after: "" },
+  { n: "1", kind: "main", name: "pkg_reference_data.ipynb", ver: "v2", status: "done", when: "finished 2026-11-18",
+    goal: "Who is who: outside counterparties merged into entities across banks, canonical bank names, the customer table with families and flags (PNC own, name group, rotator), and the stopped-payer replacement map.",
+    inp: ["pkg_edge_monthly", "pkg_cpty_month", "pkg_dedup_5c6c", "dsihd01p_dsi.neo4j_customer"],
+    out: ["pkg_cpty_dim_v5", "pkg_cpty_entity_map_v5", "pkg_fi_routing_v5", "pkg_fi_name_map_v5", "pkg_cust_dim_v5", "pkg_cpty_replacement_v5"],
+    after: "step 0" },
+  { n: "2", kind: "main", name: "pkg_cpty_metrics.ipynb", ver: "v1.4", status: "done", when: "finished 2026-11-18, 33 months",
+    goal: "Each outside entity month by month: PNC clients reached, dollars, hub tier, banks used, concentration.",
+    inp: ["pkg_edge_daily", "pkg_edge_monthly", "pkg_cpty_month", "pkg_cpty_dim_v5", "pkg_cpty_entity_map_v5", "pkg_cust_dim_v5", "pkg_fi_routing_v5", "pkg_fi_name_map_v5"],
+    out: ["pkg_cpty_entity_dim_v5", "pkg_cpty_metrics_monthly_v5", "pkg_cpty_metrics_dictionary_v5"], after: "step 1" },
+  { n: "3", kind: "main", name: "pkg_customer_metrics_v5.ipynb", ver: "v5", status: "done", when: "finished 2026-11-19, 33 months reconciled",
+    goal: "Each PNC customer month by month: payments in and out, counterparties gained and lost (net of replacements), banks, processors. The pair table keeps TM customers and organisations.",
+    inp: ["pkg_edge_daily", "pkg_edge_monthly", "pkg_cpty_month", "pkg_cpty_dim_v5", "pkg_cpty_entity_map_v5", "pkg_cpty_metrics_monthly_v5", "pkg_cpty_replacement_v5", "pkg_cust_dim_v5", "pkg_fi_routing_v5", "pkg_fi_name_map_v5"],
+    out: ["pkg_cust_pair_month_v5", "pkg_cust_metrics_monthly_v5", "pkg_cust_metrics_monthly_v5_view", "pkg_cust_fi_month_v5", "pkg_cust_metrics_dictionary_v5"],
+    after: "step 2" },
+  { n: "4", kind: "main", name: "pkg_cust_periodicity.ipynb", ver: "v1.4.2", status: "done", when: "finished 2026-11-28; after each run, keep only the latest stream state",
+    goal: "Regular payment streams (F1): cadence, expected vs received, late / overdue / stopped events, next-month and 3-month forecasts, steady relationships.",
+    inp: ["pkg_edge_daily", "pkg_cpty_entity_map_v5", "pkg_cpty_replacement_v5", "pkg_cust_dim_v5", "pkg_cust_pair_month_v5"],
+    out: ["pkg_cust_reg_stream_v5", "pkg_cust_reg_month_v5", "pkg_cust_reg_total_v5", "pkg_cust_reg_calib_v5", "pkg_cust_reg_dictionary_v5"],
+    after: "step 3" },
+  { n: "5", kind: "main", name: "pkg_geo_metrics.ipynb", ver: "v1.2", status: "done", when: "finished 2026-11-26, 34 months (final geo version)",
+    goal: "Geography (F2): where customers are, how far their money travels, and where outside entities most likely sit (calibrated radius; metro level at best).",
+    inp: ["dsihd01p_dsi.neo4j_address", "pkg_cust_dim_v5", "pkg_cpty_entity_map_v5", "pkg_cpty_entity_dim_v5", "pkg_cpty_metrics_monthly_v5", "pkg_edge_monthly"],
+    out: ["pkg_cust_geo", "pkg_cust_geo_monthly", "pkg_cpty_geo"], after: "step 2 (can run alongside steps 3–4)",
+    note: "Check with pkg_geo_validation.ipynb (reads only)." },
+  { n: "6", kind: "main", name: "pkg_network_metrics.ipynb", ver: "F3 part 1", status: "done", when: "finished 2026-11-27, 34 months",
+    goal: "Network metrics (F3), Spark side: local metrics per customer (stressed payers, second-hop exposure, turnover, tie age, reciprocity, reach) and a 3-month graph export per month for the GPU job.",
+    inp: ["pkg_edge_monthly", "pkg_cust_dim_v5", "pkg_cpty_entity_map_v5", "pkg_cpty_entity_dim_v5", "pkg_cpty_metrics_monthly_v5"],
+    out: ["pkg_cust_net_monthly", "net_work/w=<month>/ (graph exports)"], after: "step 2 (can run alongside steps 3–5)" },
+  { n: "7", kind: "main", name: "pkg_network_gpu.py", ver: "v1.1 · sbatch pkg_network_gpu.sh", status: "done", when: "finished 2026-11-28, about 13 h over 2 jobs",
+    goal: "On the GPU server: PageRank, HITS, clustering, core number, trophic level, circulation for every window; Infomap communities at quarter ends with an agreement and structure gate.",
+    inp: ["net_work/w=<month>/ (graph exports)"], out: ["net_work/w=<month>/out/ (GPU results)"], after: "step 6 (can start while step 6 runs)" },
+  { n: "8", kind: "main", name: "pkg_network_publish.ipynb", ver: "F3 part 2", status: "done", when: "finished 2026-11-28 (flow atlas not reviewed yet)",
+    goal: "Loads the GPU results into Hive with percentiles and labels, builds the flow matrix, backbone and consensus replacement, and draws the flow atlas. Communities are published labelled 'weak'.",
+    inp: ["net_work/w=<month>/out/ (GPU results)", "pkg_cust_pair_month_v5", "pkg_cust_dim_v5", "pkg_cpty_entity_dim_v5", "pkg_cpty_metrics_monthly_v5", "pkg_cust_geo", "pkg_cust_net_monthly"],
+    out: ["pkg_cust_net_snapshot", "pkg_cpty_net_snapshot", "pkg_net_community", "pkg_net_flow", "pkg_net_backbone", "pkg_net_replacement_consensus", "pkg_net_dictionary", "flow atlas (HTML)"],
+    after: "steps 3, 5 and 7" },
+  { n: "S1", kind: "side", name: "pkg_tm_cust_month.ipynb", ver: "v3", status: "done", when: "separate chain, any time",
+    goal: "TM services, fees and the credit block (DHE, PD, past due, watchlist, revenue) per Power ID and month.",
+    inp: ["clhhd01p_clh (customer fact, TM analysis)"], out: ["pkg_tm_cust_month", "pkg_tm_cust_prod_month"], after: "independent" },
+  { n: "S2", kind: "side", name: "pkg_dep_cust.ipynb", ver: "", status: "done", when: "separate chain, any time",
+    goal: "Deposit balances per Power ID by month and by day.",
+    inp: ["codhd01p_tm.deposit_master"], out: ["pkg_dep_cust_month", "pkg_dep_cust_daily"], after: "independent" },
+  { n: "A", kind: "app", name: "Data Center Network Explorer", ver: "draft 6 · streamlit run app.py", status: "todo", when: "delivered 2026-11-28, not run on the cluster yet",
+    goal: "The payment network around the data center workbook's companies, with workbook relationships by type, credit, regularity and network position.",
+    inp: ["data center workbook (.xlsx)", "pkg_cust_dim_v5", "pkg_cust_pair_month_v5", "pkg_cust_metrics_monthly_v5", "pkg_cpty_metrics_monthly_v5", "pkg_cpty_entity_map_v5", "pkg_cpty_month", "pkg_fi_routing_v5", "pkg_fi_name_map_v5", "pkg_cust_reg_stream_v5", "pkg_cust_net_snapshot", "pkg_cpty_net_snapshot", "pkg_cust_net_monthly", "pkg_tm_cust_month", "pkg_dep_cust_month"],
+    out: ["(reads only)"], after: "steps 1–8, S1, S2" },
+];
+
+const LEFT = [
+  ["Review the flow atlas (publish §6) and hand-check the largest consensus replacements (one large row has no names)", "review"],
+  ["Run the Data Center app draft 6 on the cluster; Monday meeting with the workbook team (open questions in its change note)", "app"],
+  ["Impala: INVALIDATE METADATA for the geo and network tables", "small"],
+  ["Move Prospect Finder and the TPPP finder to the _v5 tables, then drop the old tables (v1.1 periodicity and its state folders included)", "clean-up"],
+  ["Decide whether consensus replacements feed the reference data replacement map", "decision"],
+  ["Periodicity v1.5 candidates: bias cap, rhythm-like stops, upper tail of edge streams", "later"],
+  ["Next-state model; fair-lending view before any geography-routed use", "later"],
+  ["Pinned: deposit reconciliation, contagion items, checks and cash, the 2026 payment-table break, month-to-month bank alternators", "pinned"],
+];
+
+const writer = {}, readers = {};
+STEPS.forEach(s => { s.out.forEach(t => writer[t] = s.n); s.inp.forEach(t => (readers[t] = readers[t] || []).push(s.n)); });
+
+const esc = t => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+function chip(t, cls) {
+  const c = SRC.has(t) ? "src" : cls;
+  return `<span class="chip ${c}" data-t="${esc(t)}">${esc(t)}</span>`;
+}
+const box = document.getElementById("steps");
+box.innerHTML = STEPS.map(s => `
+  <div class="step ${s.kind}" id="s${s.n}">
+    <div class="num">${s.n}</div>
+    <div class="card" data-n="${s.n}">
+      <div class="head">
+        <div><span class="name">${s.name}</span>${s.ver ? ` <span class="meta">· ${s.ver}</span>` : ""}
+          <p class="goal">${s.goal}</p></div>
+        <span class="status ${s.status}">${s.status === "done" ? "done" : "to run"}</span>
+      </div>
+      <div class="detail">
+        <div class="row"><b>Reads</b><div>${s.inp.map(t => chip(t, "in")).join("")}</div></div>
+        <div class="row"><b>Writes</b><div>${s.out.map(t => chip(t, "out")).join("")}</div></div>
+        <div class="row"><b>Runs after</b><div>${s.after}</div></div>
+        <div class="row"><b>Status</b><div>${s.when}</div></div>
+        ${s.note ? `<p class="note">${s.note}</p>` : ""}
+      </div>
+    </div>
+  </div>`).join("");
+
+document.getElementById("left").innerHTML = LEFT.map(([t, g]) => `<li>${t}<span class="tag">${g}</span></li>`).join("");
+
+const cards = [...document.querySelectorAll(".card")];
+cards.forEach(c => c.querySelector(".head").addEventListener("click", () => c.classList.toggle("open")));
+document.getElementById("openAll").onclick = () => cards.forEach(c => c.classList.add("open"));
+document.getElementById("closeAll").onclick = () => cards.forEach(c => c.classList.remove("open"));
+const msg = document.getElementById("msg");
+function clear() {
+  cards.forEach(c => c.classList.remove("hit", "dim"));
+  document.querySelectorAll(".chip.sel").forEach(c => c.classList.remove("sel"));
+  msg.textContent = "";
+}
+document.getElementById("clear").onclick = clear;
+box.addEventListener("click", e => {
+  const el = e.target.closest(".chip"); if (!el) return;
+  e.stopPropagation(); clear();
+  const t = el.dataset.t, w = writer[t], r = readers[t] || [];
+  const on = new Set([w, ...r].filter(Boolean));
+  cards.forEach(c => { c.classList.add(on.has(c.dataset.n) ? "hit" : "dim"); if (on.has(c.dataset.n)) c.classList.add("open"); });
+  document.querySelectorAll(`.chip[data-t="${CSS.escape(t)}"]`).forEach(c => c.classList.add("sel"));
+  msg.innerHTML = `<b>${esc(t)}</b>: ` + (w ? `written by step ${w}` : (SRC.has(t) ? "a source outside PKG" : "not written by these steps"))
+    + (r.length ? ` · read by step${r.length > 1 ? "s" : ""} ${r.join(", ")}` : "");
+});
+</script>
+</body>
+</html>
