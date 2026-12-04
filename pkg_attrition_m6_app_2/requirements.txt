@@ -1,6 +1,0 @@
-streamlit>=1.35
-pandas>=2.0
-numpy
-plotly>=5.20
-# Impala access goes through the in-house dbi module (dbi.db_get_query); it must be importable next to app.py or on PYTHONPATH
-# duckdb is needed only for demo mode (ATTR6_MODE=demo)

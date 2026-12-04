@@ -1,7 +1,0 @@
-[theme]
-base = "light"
-primaryColor = "#2F6BB3"
-font = "sans serif"
-
-[client]
-toolbarMode = "minimal"
