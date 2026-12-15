@@ -317,9 +317,10 @@ def read_credit(src) -> pd.DataFrame:
     for ws in wb.worksheets:
         if "glossary" in ws.title.lower():
             continue
+        top = [[_txt(v) for v in r] for r in ws.iter_rows(max_row=15, values_only=True)]
+        if not any(_credit_cols([_norm(v) for v in r]) != (None, None) for r in top):
+            continue                       # v2.1: no DHE / PD header in the first rows: the tab's body is not read
         data = [[_txt(v) for v in r] for r in ws.iter_rows(values_only=True)]
-        if not data:
-            continue
         df = pd.DataFrame(data)
         for i in range(min(15, len(df))):
             heads = [_norm(v) for v in df.iloc[i].tolist()]
@@ -548,6 +549,16 @@ def network(book: Book, v: View) -> dict:
     if V.empty and not sel:
         return {"nodes": [], "edges": [], "n_lines": 0}
     in_view = set(zip(V.a, V.b, V.type))
+    # v2.1: send only what a click can bring in: the lines of the companies drawn and of their neighbours (two steps),
+    # not the whole workbook. Tiles still use every line of the company (`tiles_from`).
+    if sel:
+        S1 = set(V.a) | set(V.b) | set(sel)
+        L1 = U[U.a.isin(S1) | U.b.isin(S1)]
+        S2 = S1 | set(L1.a) | set(L1.b)
+        Uall, U = U, U[U.a.isin(S2) | U.b.isin(S2)]
+        tiles_from = Uall[Uall.a.isin(set(U.a) | set(U.b))]
+    else:
+        tiles_from = U
 
     # lines: one per (listing side, party, type); figures summed within their kind
     edges = []
@@ -589,7 +600,7 @@ def network(book: Book, v: View) -> dict:
     kind = v.size_by.replace("Amount listed: ", "") if v.size_by != SIZE_LINKS else None
     raw = {k: (amt[k].get(kind, 0.0) if kind else float(len(nb[k]))) for k in used}
     top = max([raw[k] for k in shown if k in raw] or [1.0])
-    tiles = _tiles(U, book.C)
+    tiles = _tiles(tiles_from, book.C)
     kids = {}
     for e_, p_ in par.items():
         if e_ in C.index:

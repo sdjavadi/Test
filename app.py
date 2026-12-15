@@ -21,7 +21,7 @@ WIDE = {"width": "stretch"} if _V >= (1, 50) else {"use_container_width": True}
 HERE = pathlib.Path(__file__).parent
 VIS_JS = (HERE / "static" / "vis-network.min.js").read_text(encoding="utf-8")
 HEIGHT = 760
-ALL = "Whole workbook"
+ALL = "Pick one or more data centers"
 
 st.markdown("""<style>
 .block-container {padding-top: 2.2rem; max-width: 1600px;}
@@ -32,6 +32,12 @@ div[data-baseweb="select"] span[data-baseweb="tag"] {max-width: none;}
 @st.cache_data(show_spinner="Reading the workbook…", max_entries=4)
 def load(data: bytes) -> w.Book:
     return w.build_links(w.read_workbook(data), w.read_credit(data))
+
+
+@st.cache_data(show_spinner="Building the picture…", max_entries=16)
+def build(file_key: str, view: tuple, _book: w.Book) -> dict:
+    """The network for one view, kept per file and choices (a table filter or a rerun does not rebuild it)."""
+    return w.network(_book, w.View(*view))
 
 
 # =============================================================================== the picture (vis-network, bundled)
@@ -331,7 +337,7 @@ ents = st.session_state.get("o_ents", False)
 CH = w.center_choices(B, entities=ents)
 names = dict(zip(CH.key, CH.name))
 pick = c1.multiselect("Data centers", list(names), format_func=lambda k: names.get(k, k), placeholder=ALL,
-                      help="Leave empty for the whole workbook, or pick one or more data centers to see their relationships. "
+                      help="Pick one or more data centers to see their relationships. "
                            "Click a company in the picture to bring in its own relationships (for example its 3rd order list).")
 hops = c2.radio("Show", ["Direct relationships", "Also their parties' other relationships"], horizontal=False, disabled=not pick,
                 help="With data centers picked: their own parties only, or also everything else the workbook lists for those parties "
@@ -344,17 +350,22 @@ size_by = d3.selectbox("Bubble size", w.size_choices(B),
                             "(amounts of different kinds, such as dollars and MW, are never added together).")
 min_links = d4.number_input("Companies with at least … links", 1, 50, 1, help="Hide companies linked to fewer companies than this "
                             "(picked data centers are always shown).")
-e1, e2, _ = st.columns([1.6, 1.6, 2.9])
+e1, e2, e3 = st.columns([1.6, 1.6, 2.9])
 ents = e1.toggle("Show data center entities separately", key="o_ents", help="Off: a data center's legal entities are one bubble "
                  "with their parent company. On: each entity is its own bubble, linked to its parent by a dashed line.")
 parents = e2.toggle("Parent → entity lines", value=True, disabled=not ents)
 
-v = w.View(tabs=tabs or None, types=types or None, centers=pick or None, hops=2 if hops.startswith("Also") else 1,
-           min_links=int(min_links), parents=parents, entities=ents, size_by=size_by)
+whole = e3.toggle("Show the whole workbook", key="o_whole", help="Draws every company and relationship at once. "
+                  "Slow on a large workbook; picking data centers is quicker.")
 if not tabs or not types:
     st.warning("Pick at least one tab and one relationship type.")
     st.stop()
-G = w.network(B, v)
+if not pick and not whole:            # v2.1: nothing is drawn until data centers are picked (the start stays light)
+    st.info("Pick one or more data centers above to draw their relationships, or turn on **Show the whole workbook**.")
+    st.stop()
+view = (tuple(tabs), tuple(types), tuple(pick) if pick else None, 2 if hops.startswith("Also") else 1, int(min_links),
+        parents, ents, size_by)
+G = build(f"{up.name}|{up.size}|{hash(up.getvalue())}", view, B)
 if not G["nodes"]:
     st.info("Nothing to draw with these choices.")
     st.stop()
@@ -362,7 +373,7 @@ if not G["nodes"]:
 shown = [n for n in G["nodes"] if n["in"]]
 ndc = sum(n["dc"] for n in shown)
 sub = (f"{up.name} · {len(shown):,} companies ({ndc:,} data centers) · {sum(e['in'] for e in G['edges']):,} relationships · "
-       + (", ".join(names.get(k, k) for k in pick) if pick else ALL.lower()))
+       + (", ".join(names.get(k, k) for k in pick) if pick else "whole workbook"))
 components.html(page_html(G, "Data Center Workbook Map", sub, standalone=False), height=HEIGHT + 250, scrolling=False)
 x1, x2 = st.columns([1, 4], vertical_alignment="center") if _V >= (1, 36) else st.columns([1, 4])
 x1.download_button("Download as HTML", page_html(G, "Data Center Workbook Map", sub, standalone=True),
