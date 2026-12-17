@@ -1,0 +1,25 @@
+Short answer: no. Nothing you've built or planned depends on the Neo4j database itself. What you do depend on is a set of Hive staging tables that happen to carry its name, and those are what to protect.
+
+Where each piece runs today (from the project docs)
+
+Work	Runs on
+Edge tables, customer and counterparty metrics, periodicity, geo	Spark reading dsihd01p_dsi.neo4j_payments, writing Hive tables in cdi_tm
+Network metrics (PageRank, HITS, core, trophic level, Infomap)	Spark export plus a GPU job, no Neo4j graph algorithms
+The four apps (contagion, Prospect Finder, attrition, fraud)	Impala, read-only. The ego-network app reads the Hive staging table directly
+Planned work: next-state model, dynamic GNN, liquidity roll-up, contagion, CAM, customer 360	Hive tables plus GPU
+Embedding storage	MongoDB, which you already have a license for
+Decision already made: On 2026-09-25 you chose to bypass Neo4j and compute everything from the Hive payment table. You also have no write access to it.
+Roadmap is stale: The March roadmap (PKN_Roadmap.md) said "all modules remain Streamlit + Neo4j (Cypher)", with FastAPI over Neo4j. That was never built.
+Skipped use cases: The October brainstorm skipped ring/layering at monthly grain and community detection for segmentation, the use cases that would lean hardest on traversal.
+
+What you'd lose: anchored multi-hop exploration (3+ hops, shortest path, follow-the-money) with fast response, and Cypher access for people who don't use Spark. The docs show your apps doing first- and second-order views from Impala. I can't see anything that needs more depth.
+
+Check these before cancelling, since I can't see them:
+
+Who refreshes the staging tables. neo4j_payments, neo4j_customer and neo4j_address are read-only to you and exist to feed Neo4j. If their refresh is tied to the Neo4j load, cancelling could freeze your source for every PKG table. Get confirmation in writing on refresh cadence, history retention (partitions start 2023-07), and that new feeds like the counterparty-bank linkage still land in Hive.
+Who else uses the instance. That could be the dev team, other TM analysts, the Phase 0 demos, or anyone who wrote scores back to it. A quick grep -ril "neo4j\|cypher\|bolt://" over repos/pkg and the app folders covers your side. Colleagues' use needs a direct question.
+The contract. I have nothing on edition, cost, term or the cost of re-buying later. If the dev team eventually needs a sub-second graph API, that is the one case where a graph store becomes real. You'd decide it then, against the actual access pattern.
+
+Nothing I found argues for renewing for PKG's sake, as long as checks 1 and 2 come back clean. Want me to put this on a one-page note for the decision-makers?
+
+Sources: PKG_apps_status.md, PKG_table_map.html, PKG_network_metrics_handoff.md, PKG_opportunity_map_summary.md, PKN_Roadmap.md, and the 2026-09-25 chat "Brainstorming on measuring metrics".
