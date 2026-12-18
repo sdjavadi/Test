@@ -1,3 +1,4 @@
-python -u gnn_m1.py --data /projects/DSI/sa15474/repos/pkg/data/gnn_v2 --out /projects/DSI/sa15474/repos/pkg/metrics/gnn/m1_v2
-python -u gnn_m2.py --data /projects/DSI/sa15474/repos/pkg/data/gnn_v2 --out /projects/DSI/sa15474/repos/pkg/metrics/gnn/m2_v2
-python -u gnn_probes.py --data /projects/DSI/sa15474/repos/pkg/data/gnn_v2 --emb /projects/DSI/sa15474/repos/pkg/metrics/gnn/m1_v2/embeddings --emb /projects/DSI/sa15474/repos/pkg/metrics/gnn/m2_v2/embeddings
+D=/projects/DSI/sa15474/repos/pkg
+python -u gnn_m1.py --data $D/data/gnn_v1 --out $D/metrics/gnn/m1_v1b
+python -u gnn_m2.py --data $D/data/gnn_v2 --out $D/metrics/gnn/m2_v2b
+python -u gnn_probes.py --data $D/data/gnn_v2 --emb $D/metrics/gnn/m1_v1b/embeddings --emb $D/metrics/gnn/m1_v2/embeddings --emb $D/metrics/gnn/m2_v2b/embeddings
