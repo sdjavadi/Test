@@ -1,4 +1,10 @@
-D=/projects/DSI/sa15474/repos/pkg; G=$D/metrics/gnn
-python -u gnn_probes.py --data $D/data/gnn_v2 --emb "$G/m1_v2/embeddings+$G/m2_v2b/embeddings" --emb "$G/m1_v1b/embeddings+$G/m1_v2/embeddings"
-python -u gnn_m2.py --data $D/data/gnn_v2 --out $G/m2_v2c --lr 1e-3
-python -u gnn_probes.py --data $D/data/gnn_v2 --emb $G/m2_v2c/embeddings
+export PYTORCH_ALLOC_CONF=expandable_segments:True
+M=../metrics/gnn
+python gnn_m1.py --out $M/m1_persist --persist
+python gnn_m2.py --out $M/m2_b0
+python gnn_m2.py --out $M/m2_b1 --ema 0.95
+python gnn_m2.py --out $M/m2_b2 --ema 0.95 --pair --walk_neg
+python gnn_m2.py --out $M/m2_b3 --ema 0.95 --pair --walk_neg --persist
+python gnn_m2.py --out $M/m2_b4 --ema 0.95 --pair --walk_neg --persist --load $M/m2_b3 --live 3
+for e in m1_persist m2_b0 m2_b1 m2_b2 m2_b3 m2_b4; do python gnn_probes.py --emb $M/$e/embeddings; done
+echo "batch 7 done"
