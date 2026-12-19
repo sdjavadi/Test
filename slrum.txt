@@ -1,10 +1,7 @@
 export PYTORCH_ALLOC_CONF=expandable_segments:True
 M=../metrics/gnn
-python gnn_m1.py --out $M/m1_persist --persist
-python gnn_m2.py --out $M/m2_b0
-python gnn_m2.py --out $M/m2_b1 --ema 0.95
-python gnn_m2.py --out $M/m2_b2 --ema 0.95 --pair --walk_neg
-python gnn_m2.py --out $M/m2_b3 --ema 0.95 --pair --walk_neg --persist
-python gnn_m2.py --out $M/m2_b4 --ema 0.95 --pair --walk_neg --persist --load $M/m2_b3 --live 3
-for e in m1_persist m2_b0 m2_b1 m2_b2 m2_b3 m2_b4; do python gnn_probes.py --emb $M/$e/embeddings; done
-echo "batch 7 done"
+python gnn_m2.py --out $M/m2_b1_s7 --ema 0.95 --seed 7
+python gnn_m2.py --out $M/m2_b1_s29 --ema 0.95 --seed 29
+for e in m2_b1_s7 m2_b1_s29; do python gnn_probes.py --emb $M/$e/embeddings; done
+python gnn_m2.py --out $M/m2_b1_scen --load $M/m2_b1 --scenario 300
+python gnn_m1.py --out $M/m1_scen --load $M/<your Model 1 v2 folder> --scenario_rows $M/m2_b1_scen/scenario_rows.parquet
