@@ -1,7 +1,1 @@
-for s in 13 7; do
-  python gnn_m1.py --seed $s --out ../metrics/gnn/m1_mt_s$s
-  for h in d_in d_out drop_in drop_out n_new; do
-    python gnn_m1.py --seed $s --heads $h --out ../metrics/gnn/m1_st_${h}_s$s
-  done
-done
-python gnn_probes.py $(for d in ../metrics/gnn/m1_mt_s* ../metrics/gnn/m1_st_*; do echo --emb $d/embeddings; done)
+python gnn_lift.py --emb ../metrics/gnn/m1_mt_s13/embeddings --emb ../metrics/gnn/m1_mt_s7/embeddings
