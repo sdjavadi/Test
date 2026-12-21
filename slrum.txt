@@ -1,1 +1,5 @@
+
+python gnn_similarity_report.py
+
 python gnn_similarity.py --emb ../metrics/gnn/m1_mt_s13/embeddings
+python gnn_similarity_report.py
