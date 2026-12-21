@@ -1,1 +1,1 @@
-python gnn_lift.py --emb ../metrics/gnn/m1_mt_s13/embeddings --emb ../metrics/gnn/m1_mt_s7/embeddings
+python gnn_similarity.py --emb ../metrics/gnn/m1_mt_s13/embeddings
