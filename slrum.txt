@@ -1,5 +1,11 @@
-
-python gnn_similarity_report.py
-
-python gnn_similarity.py --emb ../metrics/gnn/m1_mt_s13/embeddings
-python gnn_similarity_report.py
+export PYTORCH_ALLOC_CONF=expandable_segments:True
+M=../metrics/gnn
+python gnn_m2.py --out $M/m2_35a --ema 0.95 --split_sis
+python gnn_m2.py --out $M/m2_35b --ema 0.95 --peers 20 || python gnn_m2.py --out $M/m2_35b --ema 0.95 --peers 10
+python gnn_m2.py --out $M/m2_35c --ema 0.95 --sector
+python gnn_m2.py --out $M/m2_35d --ema 0.95 --split_sis --peers 20 --sector || python gnn_m2.py --out $M/m2_35d --ema 0.95 --split_sis --peers 10 --sector
+ALL="m2_b1 m2_b1_s7 m2_b1_s29 m2_35a m2_35b m2_35c m2_35d"
+for e in $ALL; do [ -f $M/$e/probes.csv ] || python gnn_probes.py --emb $M/$e/embeddings; done
+EMB=""; for e in $ALL; do EMB="$EMB --emb $M/$e/embeddings"; done
+python gnn_profiles.py --only_hidden --out $M/profiles_35 $EMB
+python gnn_item35.py
