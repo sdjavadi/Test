@@ -1,3 +1,0 @@
-cd /projects/DSI/sa15474/repos/pkg/code
-python -u gnn_m1.py --data /projects/DSI/sa15474/repos/pkg/data/gnn_v1 --out /projects/DSI/sa15474/repos/pkg/metrics/gnn/m1
-python -u gnn_probes.py --data /projects/DSI/sa15474/repos/pkg/data/gnn_v1 --emb /projects/DSI/sa15474/repos/pkg/metrics/gnn/m1/embeddings
