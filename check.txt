@@ -1,8 +1,34 @@
-import os, pandas as pd
-from IPython.display import display, HTML
-P = "../metrics/contagion/p1"
-h = ""
-for f in ["p1_score_check_leak", "p1_score_check_odds", "p1_score_check_auc"]:
-    p = f"{P}/{f}.csv"
-    h += f"<h4>{f}</h4>" + (pd.read_csv(p).round(4).T.to_html(header=False) if os.path.exists(p) else "file not found")
-display(HTML(h))
+CELL.start("§9b · The lost payer, or the customer moving away?")
+_L = Y[Y.direction == "loss"].merge(_pe[["evid", "breadth"]], on="evid", how="left"); _PW = _L.breadth.astype(str).str.contains("payer-wide")
+_ST = ~(_L["f_gone__first"].fillna(99) <= 12)                               # TM relationship not ended within 12 months
+def _keep(m):                                                              # events that stay, with their controls that stay
+    q = _L[m]; return q[q.evid.isin(q.loc[q.role == "S", "evid"]) & q.evid.isin(q.loc[q.role == "C", "evid"])]
+GRP = {"all": _keep(_L.role.notna()), "payer cut many payees": _keep(_PW), "payer cut only this customer": _keep(~_PW), "all, still with PNC": _keep(_ST), "payer cut many, still with PNC": _keep(_PW & _ST)}
+_O = ["amt_all_in", "amt_all_out", "dep_bal_mean", "pxv", "n_prod", "gross_rev_12m", "loan", "loan_inc", "dhe", "pd", "f_past_due", "f_default", "f_gone"]
+_a, _z = [], []
+with step("effects by cause"):
+    for nm, Q in GRP.items():
+        ra, rb = {"customers": nm, "events": int((Q.role == "S").sum())}, {"customers": nm}
+        for c in _O:
+            r, k, h = effect(Q, c, ("cause", nm, c)), ALLC[c][2], ALLC[c][3]
+            for t, j, dst in [(f"+{h}", 1 + HZ.index(h), ra), ("before", 0, rb)]:
+                if k == "flag" and t == "before": continue
+                dst[ALLC[c][1] + ("" if t == "before" else f", {t}")] = _cell(pd.Series(dict(effect=_disp(k, r["d"][j]), lo=_disp(k, r["lo"][j]), hi=_disp(k, r["hi"][j]), kind=k))) if r else ""
+        _a.append(ra); _z.append(rb)
+_wide_t = lambda x: pd.DataFrame(x).set_index("customers").T.reset_index().rename(columns={"index": "outcome"})
+CAUSE, CAUSE0 = _wide_t(_a), _wide_t(_z); CAUSE.to_csv(os.path.join(OUT_DIR, "p2a_cause.csv"), index=False)
+_t = []                                                                    # averages of logs are pulled by customers that drop to zero: show the middle customer too
+for nm in ["all", "payer cut many payees"]:
+    for c in ["amt_all_in", "amt_all_out", "dep_bal_mean", "pxv", "loan"]:
+        row = {"customers": nm, "outcome": ALLC[c][1]}
+        for ro, lb in [("S", "events"), ("C", "controls")]:
+            q = GRP[nm]; q = q[(q.role == ro) & (q[f"{c}__b"] > 0) & q[f"{c}__3"].notna()]; x = q[f"{c}__3"] / q[f"{c}__b"] - 1
+            row[f"{lb}: middle customer"] = f"{x.median():+.1%}"; row[f"{lb}: fell to zero"] = f"{(q[f'{c}__3'] <= 0).mean():.1%}"
+        _t.append(row)
+with step("watchlist cases again, only where the column existed before"):
+    _wl = (tm_m.select("customer_pwr_id", "mi", (F.col("watchlist_exposure") > 0).cast("int").alias("f")).withColumn("p", F.max("f").over(_w6b)).withColumn("k", F.count("f").over(_w6b))
+           .where((F.col("f") == 1) & (F.col("p") == 0) & (F.col("k") >= 1) & F.col("mi").between(EV_START, EV_END)).join(IDS, "customer_pwr_id").select(F.col("cust").alias("other"), F.col("mi").alias("e0")))
+    _wp = (_wl.join(_st.where(F.col("scope") == "int").select("other", "e0", F.col("cust").alias("c2"), "expected"), ["other", "e0"]).join(_el0.withColumnRenamed("cust", "c2"), ["c2", "e0"])
+           .agg(F.countDistinct("other").alias("a"), F.sum((F.col("expected") / F.col("base_in") >= .05).cast("int")).alias("c")).toPandas().iloc[0])
+    _wt = pd.DataFrame([{"new watchlist cases": int(_wl.count()), "that pay other PNC customers steadily": _n0(_wp.a), "customers with 5%+ of income from them": _n0(_wp.c)}])
+CELL.show(("After a loss, by cause", CAUSE), ("The same, before the event (month -1 against months -6 to -4)", CAUSE0), ("The middle customer at +3 months, and how many fell to zero", pd.DataFrame(_t)), ("Watchlist as a start, corrected", _wt))
