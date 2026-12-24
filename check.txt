@@ -1,0 +1,8 @@
+import os, pandas as pd
+from IPython.display import display, HTML
+P = "../metrics/contagion/p1"
+h = ""
+for f in ["p1_score_check_leak", "p1_score_check_odds", "p1_score_check_auc"]:
+    p = f"{P}/{f}.csv"
+    h += f"<h4>{f}</h4>" + (pd.read_csv(p).round(4).T.to_html(header=False) if os.path.exists(p) else "file not found")
+display(HTML(h))
