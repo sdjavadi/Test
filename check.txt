@@ -1,34 +1,25 @@
-CELL.start("§9b · The lost payer, or the customer moving away?")
-_L = Y[Y.direction == "loss"].merge(_pe[["evid", "breadth"]], on="evid", how="left"); _PW = _L.breadth.astype(str).str.contains("payer-wide")
-_ST = ~(_L["f_gone__first"].fillna(99) <= 12)                               # TM relationship not ended within 12 months
-def _keep(m):                                                              # events that stay, with their controls that stay
-    q = _L[m]; return q[q.evid.isin(q.loc[q.role == "S", "evid"]) & q.evid.isin(q.loc[q.role == "C", "evid"])]
-GRP = {"all": _keep(_L.role.notna()), "payer cut many payees": _keep(_PW), "payer cut only this customer": _keep(~_PW), "all, still with PNC": _keep(_ST), "payer cut many, still with PNC": _keep(_PW & _ST)}
-_O = ["amt_all_in", "amt_all_out", "dep_bal_mean", "pxv", "n_prod", "gross_rev_12m", "loan", "loan_inc", "dhe", "pd", "f_past_due", "f_default", "f_gone"]
-_a, _z = [], []
-with step("effects by cause"):
-    for nm, Q in GRP.items():
-        ra, rb = {"customers": nm, "events": int((Q.role == "S").sum())}, {"customers": nm}
-        for c in _O:
-            r, k, h = effect(Q, c, ("cause", nm, c)), ALLC[c][2], ALLC[c][3]
-            for t, j, dst in [(f"+{h}", 1 + HZ.index(h), ra), ("before", 0, rb)]:
-                if k == "flag" and t == "before": continue
-                dst[ALLC[c][1] + ("" if t == "before" else f", {t}")] = _cell(pd.Series(dict(effect=_disp(k, r["d"][j]), lo=_disp(k, r["lo"][j]), hi=_disp(k, r["hi"][j]), kind=k))) if r else ""
-        _a.append(ra); _z.append(rb)
-_wide_t = lambda x: pd.DataFrame(x).set_index("customers").T.reset_index().rename(columns={"index": "outcome"})
-CAUSE, CAUSE0 = _wide_t(_a), _wide_t(_z); CAUSE.to_csv(os.path.join(OUT_DIR, "p2a_cause.csv"), index=False)
-_t = []                                                                    # averages of logs are pulled by customers that drop to zero: show the middle customer too
-for nm in ["all", "payer cut many payees"]:
-    for c in ["amt_all_in", "amt_all_out", "dep_bal_mean", "pxv", "loan"]:
-        row = {"customers": nm, "outcome": ALLC[c][1]}
-        for ro, lb in [("S", "events"), ("C", "controls")]:
-            q = GRP[nm]; q = q[(q.role == ro) & (q[f"{c}__b"] > 0) & q[f"{c}__3"].notna()]; x = q[f"{c}__3"] / q[f"{c}__b"] - 1
-            row[f"{lb}: middle customer"] = f"{x.median():+.1%}"; row[f"{lb}: fell to zero"] = f"{(q[f'{c}__3'] <= 0).mean():.1%}"
-        _t.append(row)
-with step("watchlist cases again, only where the column existed before"):
-    _wl = (tm_m.select("customer_pwr_id", "mi", (F.col("watchlist_exposure") > 0).cast("int").alias("f")).withColumn("p", F.max("f").over(_w6b)).withColumn("k", F.count("f").over(_w6b))
-           .where((F.col("f") == 1) & (F.col("p") == 0) & (F.col("k") >= 1) & F.col("mi").between(EV_START, EV_END)).join(IDS, "customer_pwr_id").select(F.col("cust").alias("other"), F.col("mi").alias("e0")))
-    _wp = (_wl.join(_st.where(F.col("scope") == "int").select("other", "e0", F.col("cust").alias("c2"), "expected"), ["other", "e0"]).join(_el0.withColumnRenamed("cust", "c2"), ["c2", "e0"])
-           .agg(F.countDistinct("other").alias("a"), F.sum((F.col("expected") / F.col("base_in") >= .05).cast("int")).alias("c")).toPandas().iloc[0])
-    _wt = pd.DataFrame([{"new watchlist cases": int(_wl.count()), "that pay other PNC customers steadily": _n0(_wp.a), "customers with 5%+ of income from them": _n0(_wp.c)}])
-CELL.show(("After a loss, by cause", CAUSE), ("The same, before the event (month -1 against months -6 to -4)", CAUSE0), ("The middle customer at +3 months, and how many fell to zero", pd.DataFrame(_t)), ("Watchlist as a start, corrected", _wt))
+CELL.start("§7b · Were these real shocks?")
+with step("what the payer really paid afterwards"):
+    _h = hits.where((F.col("step") == 1) & (F.col("x") >= 0.05)).select("evid", "cust", "e0", F.substring_index("payer", ":", 1).alias("scope"), F.expr("substring(payer, instr(payer, ':') + 1)").alias("other"))
+    _h = _h.join(risk.select("cust", "scope", "other", F.col("e").alias("e0"), "expected", F.col("broke").cast("int").alias("cut")), ["cust", "scope", "other", "e0"])
+    _pay = (_h.join(win.select("cust", "scope", "other", "mi", "amount"), ["cust", "scope", "other"]).where(F.col("mi").between(F.col("e0") + 1, F.col("e0") + 3)).groupBy("evid").agg((F.sum("amount") / 3).alias("paid13")))
+    _new = (_h.join(new_streams.select("cust", F.col("e").alias("en"), "new_amt"), "cust").where(F.col("en").between(F.col("e0") - 1, F.col("e0") + 2) & F.col("new_amt").between(0.5 * F.col("expected"), 1.5 * F.col("expected"))).groupBy("evid").agg(F.lit(1).alias("new_payer")))
+    _w = _h.select("evid", "expected", "cut").join(_pay, "evid", "left").join(_new, "evid", "left").na.fill(0, ["paid13", "new_payer"]).toPandas()
+V = Z[(Z.step == 1) & (Z.x >= .05)].merge(_w, on="evid"); V["xt"] = (V.expected / V.base_in).clip(upper=1); V["miss"] = 100 * (1 - (V.paid13 / V.expected).clip(upper=2)); V["gone"] = V.xt * V.miss
+_t = []
+for lab, q in [("payer cut this client", V[(V.tag == "real") & (V.cut == 1)]), ("payer cut others, not this client", V[(V.tag == "real") & (V.cut == 0)]), ("all clients of shocked payers", V[V.tag == "real"]), ("payer picked at random", V[V.tag == "random"])]:
+    _t.append({"clients, exposure 5%+": lab, "hits": len(q), "exposure": f"{100 * q.xt.mean():.0f}%", "payer's money missing, months 1-3": fm(bmean(q.miss, q.pc), ".0f") + "%", "as % of client income": fm(bmean(q.gone, q.pc), ".1f"), "a new payer of similar size appeared": f"{q.new_payer.mean():.1%}", "income": fm(bmean(q.d_inc_13, q.pc)), "money out": fm(bmean(q.d_out_13, q.pc)), "balance": fm(bmean(q.d_bal_13, q.pc))})
+# per point of client income that really went missing: shocked payers against random payers of the same exposure (the shock is what moves the payer's money)
+_ed = [.05, .07, .1, .15, .2, .3, .5, .8, 1.01]; V["bin"] = np.digitize(V.x, _ed)
+def per_point(d, y, reps=400):
+    d = d[d[y].notna()]; u, i = np.unique(d.pc, return_inverse=True); r = (d.tag == "real").values; b = d["bin"].values; w_ = np.random.default_rng(6).poisson(1.0, (reps, len(u))); out = []
+    for k in range(reps + 1):
+        w = np.ones(len(d)) if k == 0 else w_[k - 1][i].astype(float); nr, nz = np.bincount(b[r], w[r], 10), np.bincount(b[~r], w[~r], 10); f = np.where((nz > 0) & (nr > 0), nr / np.maximum(nz, 1e-9), 0)[b]; ok = (nz[b] > 0) & (nr[b] > 0); wr, wz = w * r * ok, w * ~r * f
+        dg = lambda c: (wr * d[c].values).sum() / wr.sum() - (wz * d[c].values).sum() / wz.sum(); out.append((dg(y), dg("gone")))
+    o = np.array(out); s = o[:, 0] / o[:, 1]; return o[0, 1], o[0, 0], np.percentile(o[1:, 0], 2.5), np.percentile(o[1:, 0], 97.5), -s[0], *np.sort(-np.percentile(s[1:], [2.5, 97.5]))
+_p = []
+for lab, q in [("exposure 5%+", V), ("exposure 20%+", V[V.x >= .2])]:
+    for y, n in [("d_inc_13", "income"), ("d_out_13", "money out"), ("d_bal_13", "balance")]:
+        g, e, l, h, s, sl, sh = per_point(q, y); _p.append({"clients": lab, "measure": n, "extra money missing, % of income": f"{g:.1f}", "change against random payers": f"{e:+.1f} ({l:+.1f} to {h:+.1f})", "fall per point missing": f"{s:.2f} ({sl:.2f} to {sh:.2f})"})
+PP = pd.DataFrame(_p); PP.to_csv(os.path.join(OUT_DIR, "p2b_per_point.csv"), index=False)
+CELL.show(("What happened to the payer's money", pd.DataFrame(_t)), ("Shocked payers against random payers of the same exposure", PP))
